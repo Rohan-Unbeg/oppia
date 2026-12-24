@@ -24,39 +24,28 @@ import {TestBed, fakeAsync, flushMicrotasks, tick} from '@angular/core/testing';
 
 import {AppConstants} from 'app.constants';
 import {
+  ALL_TOPICS_OPTION,
   ContributionOpportunitiesBackendApiService,
+  TranslatableTopic,
   // eslint-disable-next-line max-len
 } from 'pages/contributor-dashboard-page/services/contribution-opportunities-backend-api.service';
+import {ContributorDashboardConstants} from 'pages/contributor-dashboard-page/contributor-dashboard-page.constants';
 import {SkillOpportunity} from 'domain/opportunity/skill-opportunity.model';
 import {UrlInterpolationService} from 'domain/utilities/url-interpolation.service';
 import {UserInfo} from 'domain/user/user-info.model';
 import {UserService} from 'services/user.service';
-import {PlatformFeatureService} from 'services/platform-feature.service';
-import {FeatureStatusChecker} from 'domain/feature-flag/feature-status-summary.model';
 import {FeaturedTranslationLanguage} from 'domain/opportunity/featured-translation-language.model';
 import {
   ExplorationOpportunitySummary,
   TranslationCountsDict,
-  ExplorationOpportunitySummaryBackendDict,
   TranslationOpportunityCardInfoBackendDict,
 } from 'domain/opportunity/exploration-opportunity-summary.model';
-
-class MockPlatformFeatureService {
-  get status() {
-    return {
-      EnableTranslationOppsWithNewOppModels: {
-        isEnabled: false,
-      },
-    };
-  }
-}
 
 describe('Contribution Opportunities backend API service', function () {
   let contributionOpportunitiesBackendApiService: ContributionOpportunitiesBackendApiService;
   let httpTestingController: HttpTestingController;
   let urlInterpolationService: UrlInterpolationService;
   let userService: UserService;
-  let mockPlatformFeatureService: MockPlatformFeatureService;
   const invalidCursor = 'invalidCursor';
   const skillOpportunityResponse = {
     opportunities: [
@@ -71,46 +60,7 @@ describe('Contribution Opportunities backend API service', function () {
     next_cursor: '6',
     more: true,
   };
-  const translationOpportunities: ExplorationOpportunitySummaryBackendDict[] = [
-    {
-      id: 'exp_id_1',
-      topic_name: 'Topic 1',
-      story_title: 'A new story',
-      chapter_title: 'Introduction',
-      content_count: 100,
-      translation_counts: {
-        hi: 15,
-      } as TranslationCountsDict,
-      translation_in_review_counts: {
-        hi: 15,
-      } as TranslationCountsDict,
-      language_code: 'hi',
-      is_pinned: true,
-      reviewer_only_content_count: 0,
-    },
-    {
-      id: 'exp_id_2',
-      topic_name: 'Topic 2',
-      story_title: 'Another story',
-      chapter_title: 'Another chapter',
-      content_count: 50,
-      translation_counts: {
-        da: 8,
-      } as TranslationCountsDict,
-      translation_in_review_counts: {
-        da: 2,
-      } as TranslationCountsDict,
-      language_code: 'da',
-      is_pinned: false,
-      reviewer_only_content_count: 0,
-    },
-  ];
-  const translationOpportunityResponse = {
-    opportunities: translationOpportunities,
-    next_cursor: '6',
-    more: true,
-  };
-  const translationOpportunitiesV2: TranslationOpportunityCardInfoBackendDict[] =
+  const translationOpportunities: TranslationOpportunityCardInfoBackendDict[] =
     [
       {
         topic_ids: ['topic_id_1'],
@@ -147,8 +97,8 @@ describe('Contribution Opportunities backend API service', function () {
         } as TranslationCountsDict,
       },
     ];
-  const translationOpportunityResponseV2 = {
-    opportunities: translationOpportunitiesV2,
+  const translationOpportunityResponse = {
+    opportunities: translationOpportunities,
     next_cursor: '6',
     more: true,
   };
@@ -182,23 +132,28 @@ describe('Contribution Opportunities backend API service', function () {
   let sampleSkillOpportunitiesResponse: SkillOpportunity[];
   let sampleTranslationOpportunitiesResponse: ExplorationOpportunitySummary[];
   const sampleTopicsPerClassroomBackendDict = {
-    topic_names_per_classroom: [
-      {classroom: 'Class 1', topics: ['Topic 1', 'Topic 2']},
-      {classroom: 'Class 2', topics: ['Topic 3']},
-      {classroom: '', topics: ['Topic 4']},
+    topics_per_classroom: [
+      {
+        classroom: 'Class 1',
+        topics: [
+          {id: 'topic_id_1', name: 'Topic 1', completeness: 20},
+          {id: 'topic_id_2', name: 'Topic 2', completeness: 80},
+        ],
+      },
+      {
+        classroom: 'Class 2',
+        topics: [{id: 'topic_id_3', name: 'Topic 3', completeness: 50}],
+      },
+      {
+        classroom: '',
+        topics: [{id: 'topic_id_4', name: 'Topic 4', completeness: 30}],
+      },
     ],
   };
 
   beforeEach(() => {
-    mockPlatformFeatureService = new MockPlatformFeatureService();
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule],
-      providers: [
-        {
-          provide: PlatformFeatureService,
-          useValue: mockPlatformFeatureService,
-        },
-      ],
     });
     contributionOpportunitiesBackendApiService = TestBed.inject(
       ContributionOpportunitiesBackendApiService
@@ -217,7 +172,7 @@ describe('Contribution Opportunities backend API service', function () {
     ];
     sampleTranslationOpportunitiesResponse =
       translationOpportunityResponse.opportunities.map(opportunity =>
-        ExplorationOpportunitySummary.createFromBackendDict(opportunity)
+        ExplorationOpportunitySummary.createFromBackendDictV2(opportunity)
       );
   });
 
@@ -256,11 +211,11 @@ describe('Contribution Opportunities backend API service', function () {
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
-      .fetchOpportunitiesCountAsync('translation', 'topic', 'hi')
+      .fetchOpportunitiesCountAsync('translation', 'topic_id_1', 'hi')
       .then(successHandler, failHandler);
 
     const req = httpTestingController.expectOne(
-      '/opportunitiescounthandler/translation?topic_name=topic&language_code=hi'
+      '/opportunitiescounthandler/translation?topic_id=topic_id_1&language_code=hi'
     );
     expect(req.request.method).toEqual('GET');
     req.flush({total_count: 42});
@@ -291,16 +246,41 @@ describe('Contribution Opportunities backend API service', function () {
     expect(failHandler).not.toHaveBeenCalled();
   }));
 
+  it('should not send a topic ID for the opportunities count of all topics', fakeAsync(() => {
+    const successHandler = jasmine.createSpy('success');
+    const failHandler = jasmine.createSpy('fail');
+
+    contributionOpportunitiesBackendApiService
+      .fetchOpportunitiesCountAsync(
+        'translation',
+        ContributorDashboardConstants.TOPIC_SENTINEL_ID_ALL,
+        'hi'
+      )
+      .then(successHandler, failHandler);
+
+    // The "all topics" sentinel is never sent, so topic_id is left off.
+    const req = httpTestingController.expectOne(
+      '/opportunitiescounthandler/translation?language_code=hi'
+    );
+    expect(req.request.params.has('topic_id')).toBeFalse();
+    req.flush({total_count: 3});
+
+    flushMicrotasks();
+
+    expect(successHandler).toHaveBeenCalledWith(3);
+    expect(failHandler).not.toHaveBeenCalled();
+  }));
+
   it('should successfully fetch opportunities count data with specific entityType', fakeAsync(() => {
     const successHandler = jasmine.createSpy('success');
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
-      .fetchOpportunitiesCountAsync('translation', 'topic', 'hi', 'skill')
+      .fetchOpportunitiesCountAsync('translation', 'topic_id_1', 'hi', 'skill')
       .then(successHandler, failHandler);
 
     const req = httpTestingController.expectOne(
-      '/opportunitiescounthandler/translation?topic_name=topic&language_code=hi&entity_type=skill'
+      '/opportunitiescounthandler/translation?topic_id=topic_id_1&language_code=hi&entity_type=skill'
     );
     expect(req.request.method).toEqual('GET');
     req.flush({total_count: 5});
@@ -316,11 +296,11 @@ describe('Contribution Opportunities backend API service', function () {
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
-      .fetchOpportunitiesCountAsync('translation', 'topic', 'hi', 'all')
+      .fetchOpportunitiesCountAsync('translation', 'topic_id_1', 'hi', 'all')
       .then(successHandler, failHandler);
 
     const req = httpTestingController.expectOne(
-      '/opportunitiescounthandler/translation?topic_name=topic&language_code=hi'
+      '/opportunitiescounthandler/translation?topic_id=topic_id_1&language_code=hi'
     );
     expect(req.request.method).toEqual('GET');
     req.flush({total_count: 5});
@@ -336,11 +316,11 @@ describe('Contribution Opportunities backend API service', function () {
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
-      .fetchOpportunitiesCountAsync('translation', 'topic', 'hi')
+      .fetchOpportunitiesCountAsync('translation', 'topic_id_1', 'hi')
       .then(successHandler, failHandler);
 
     const req = httpTestingController.expectOne(
-      '/opportunitiescounthandler/translation?topic_name=topic&language_code=hi'
+      '/opportunitiescounthandler/translation?topic_id=topic_id_1&language_code=hi'
     );
     expect(req.request.method).toEqual('GET');
     req.flush(
@@ -434,226 +414,128 @@ describe('Contribution Opportunities backend API service', function () {
     contributionOpportunitiesBackendApiService
       .fetchTranslationOpportunitiesAsync(
         'hi',
-        AppConstants.TOPIC_SENTINEL_NAME_ALL,
+        ContributorDashboardConstants.TOPIC_SENTINEL_ID_ALL,
         ''
       )
       .then(successHandler, failHandler);
+    // The "all topics" sentinel is never sent, so topic_id is left off.
     const req = httpTestingController.expectOne(
-      urlInterpolationService.interpolateUrl(
-        '/opportunitiessummaryhandler/<opportunityType>',
-        {opportunityType: 'translation'}
-      ) + '?language_code=hi&topic_name=&cursor='
+      '/opportunitieshandler?language_code=hi&cursor='
     );
     expect(req.request.method).toEqual('GET');
     req.flush(translationOpportunityResponse);
 
     flushMicrotasks();
 
+    const expectedOpportunities = translationOpportunities.map(opportunity => {
+      const summary =
+        ExplorationOpportunitySummary.createFromBackendDictV2(opportunity);
+      summary.languageCode = 'hi';
+      return summary;
+    });
+
     expect(successHandler).toHaveBeenCalledWith({
-      opportunities: sampleTranslationOpportunitiesResponse,
+      opportunities: expectedOpportunities,
       nextCursor: translationOpportunityResponse.next_cursor,
       more: translationOpportunityResponse.more,
     });
     expect(failHandler).not.toHaveBeenCalled();
   }));
 
-  it('should successfully fetch the V2 translation opportunities data when feature flag is enabled', fakeAsync(() => {
-    spyOnProperty(mockPlatformFeatureService, 'status').and.returnValue({
-      EnableTranslationOppsWithNewOppModels: {
-        isEnabled: true,
-      },
-    } as unknown as FeatureStatusChecker);
-
+  it('should fail to fetch the translation opportunities data when calling fetchTranslationOpportunitiesAsync', fakeAsync(() => {
     const successHandler = jasmine.createSpy('success');
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
       .fetchTranslationOpportunitiesAsync(
         'hi',
-        AppConstants.TOPIC_SENTINEL_NAME_ALL,
+        ContributorDashboardConstants.TOPIC_SENTINEL_ID_ALL,
         ''
       )
       .then(successHandler, failHandler);
     const req = httpTestingController.expectOne(
-      '/opportunitieshandlerv2?language_code=hi&topic_name=&cursor='
+      '/opportunitieshandler?language_code=hi&cursor='
     );
+
     expect(req.request.method).toEqual('GET');
-    req.flush(translationOpportunityResponseV2);
-
-    flushMicrotasks();
-
-    const expectedOpportunities = translationOpportunitiesV2.map(
-      opportunity => {
-        const summary =
-          ExplorationOpportunitySummary.createFromBackendDictV2(opportunity);
-        summary.languageCode = 'hi';
-        return summary;
+    req.flush(
+      {
+        error: 'Failed to fetch translation opportunities data.',
+      },
+      {
+        status: 500,
+        statusText: 'Internal Server Error',
       }
     );
+    flushMicrotasks();
 
-    expect(successHandler).toHaveBeenCalledWith({
-      opportunities: expectedOpportunities,
-      nextCursor: translationOpportunityResponseV2.next_cursor,
-      more: translationOpportunityResponseV2.more,
-    });
-    expect(failHandler).not.toHaveBeenCalled();
+    expect(successHandler).not.toHaveBeenCalled();
+    expect(failHandler).toHaveBeenCalledWith(
+      new Error('Failed to fetch translation opportunities data.')
+    );
   }));
 
-  it(
-    'should fail to fetch the V2 translation opportunities data ' +
-      "when calling 'fetchTranslationOpportunitiesAsync' and feature flag is enabled",
-    fakeAsync(() => {
-      spyOnProperty(mockPlatformFeatureService, 'status').and.returnValue({
-        EnableTranslationOppsWithNewOppModels: {
-          isEnabled: true,
-        },
-      } as unknown as FeatureStatusChecker);
-
-      const successHandler = jasmine.createSpy('success');
-      const failHandler = jasmine.createSpy('fail');
-
-      contributionOpportunitiesBackendApiService
-        .fetchTranslationOpportunitiesAsync(
-          'hi',
-          AppConstants.TOPIC_SENTINEL_NAME_ALL,
-          ''
-        )
-        .then(successHandler, failHandler);
-      const req = httpTestingController.expectOne(
-        '/opportunitieshandlerv2?language_code=hi&topic_name=&cursor='
-      );
-
-      expect(req.request.method).toEqual('GET');
-      req.flush(
-        {
-          error: 'Failed to fetch V2 translation opportunities data.',
-        },
-        {
-          status: 500,
-          statusText: 'Internal Server Error',
-        }
-      );
-      flushMicrotasks();
-
-      expect(successHandler).not.toHaveBeenCalled();
-      expect(failHandler).toHaveBeenCalledWith(
-        new Error('Failed to fetch V2 translation opportunities data.')
-      );
-    })
-  );
-
   it('should omit entity_type from the request when entityType is all', fakeAsync(() => {
-    spyOnProperty(mockPlatformFeatureService, 'status').and.returnValue({
-      EnableTranslationOppsWithNewOppModels: {
-        isEnabled: true,
-      },
-    } as unknown as FeatureStatusChecker);
-
     const successHandler = jasmine.createSpy('success');
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
-      .fetchTranslationOpportunitiesAsync('hi', 'Topic 1', '', 'all')
+      .fetchTranslationOpportunitiesAsync('hi', 'topic_id_1', '', 'all')
       .then(successHandler, failHandler);
 
     // "all" means "do not filter by entity type", so the parameter is left
     // off the request entirely rather than being sent as a literal value.
     const req = httpTestingController.expectOne(
-      '/opportunitieshandlerv2?language_code=hi&topic_name=Topic%201&cursor='
+      '/opportunitieshandler?language_code=hi&cursor=&topic_id=topic_id_1'
     );
     expect(req.request.method).toEqual('GET');
     expect(req.request.params.has('entity_type')).toBeFalse();
-    req.flush(translationOpportunityResponseV2);
+    req.flush(translationOpportunityResponse);
     flushMicrotasks();
 
     expect(successHandler).toHaveBeenCalled();
   }));
 
-  it('should fetch V2 translation opportunities with a specific entityType', fakeAsync(() => {
-    spyOnProperty(mockPlatformFeatureService, 'status').and.returnValue({
-      EnableTranslationOppsWithNewOppModels: {
-        isEnabled: true,
-      },
-    } as unknown as FeatureStatusChecker);
-
+  it('should fetch translation opportunities with a specific entityType', fakeAsync(() => {
     const successHandler = jasmine.createSpy('success');
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
       .fetchTranslationOpportunitiesAsync(
         'hi',
-        'Topic 1',
+        'topic_id_1',
         '',
         AppConstants.ENTITY_TYPE.SKILL
       )
       .then(successHandler, failHandler);
 
     const req = httpTestingController.expectOne(
-      '/opportunitieshandlerv2?language_code=hi&topic_name=Topic%201&cursor=' +
+      '/opportunitieshandler?language_code=hi&cursor=&topic_id=topic_id_1' +
         '&entity_type=skill'
     );
     expect(req.request.method).toEqual('GET');
-    req.flush(translationOpportunityResponseV2);
+    req.flush(translationOpportunityResponse);
     flushMicrotasks();
 
     expect(successHandler).toHaveBeenCalled();
   }));
 
-  it(
-    'should fail to fetch the translation opportunities data ' +
-      'given invalid language code ' +
-      "when calling 'fetchTranslationOpportunitiesAsync'",
-    fakeAsync(() => {
-      const topicName = translationOpportunities[0].topic_name;
-      const successHandler = jasmine.createSpy('success');
-      const failHandler = jasmine.createSpy('fail');
-
-      contributionOpportunitiesBackendApiService
-        .fetchTranslationOpportunitiesAsync(
-          'invlaidCode',
-          topicName,
-          invalidCursor
-        )
-        .then(successHandler, failHandler);
-      const req = httpTestingController.expectOne(
-        urlInterpolationService.interpolateUrl(
-          '/opportunitiessummaryhandler/<opportunityType>' +
-            '?language_code=invlaidCode' +
-            '&topic_name=<topicName>&cursor=<invalidCursor>',
-          {opportunityType: 'translation', topicName, invalidCursor}
-        )
-      );
-
-      expect(req.request.method).toEqual('GET');
-      req.flush(
-        {
-          error: 'Failed to fetch translation opportunities data.',
-        },
-        {
-          status: 500,
-          statusText: 'Internal Server Error',
-        }
-      );
-      flushMicrotasks();
-
-      expect(successHandler).not.toHaveBeenCalled();
-      expect(failHandler).toHaveBeenCalledWith(
-        new Error('Failed to fetch translation opportunities data.')
-      );
-    })
-  );
-
   it('should successfully pin reviewable pinned translation opportunities', fakeAsync(() => {
-    const topicName = translationOpportunities[0].topic_name;
+    const topicId = translationOpportunities[0].topic_ids[0];
     const successHandler = jasmine.createSpy('success');
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
-      .pinTranslationOpportunity('en', topicName, 'exp 1')
+      .pinTranslationOpportunity('en', topicId, 'exp 1')
       .then(successHandler, failHandler);
 
     const req = httpTestingController.expectOne('/pinned-opportunities');
     expect(req.request.method).toEqual('PUT');
+    expect(req.request.body).toEqual({
+      language_code: 'en',
+      topic_id: 'topic_id_1',
+      opportunity_id: 'exp 1',
+    });
 
     req.flush({});
     flushMicrotasks();
@@ -663,16 +545,20 @@ describe('Contribution Opportunities backend API service', function () {
   }));
 
   it('should successfully unpin reviewable pinned translation opportunities', fakeAsync(() => {
-    const topicName = translationOpportunities[0].topic_name;
+    const topicId = translationOpportunities[0].topic_ids[0];
     const successHandler = jasmine.createSpy('success');
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
-      .unpinTranslationOpportunity('en', topicName)
+      .unpinTranslationOpportunity('en', topicId)
       .then(successHandler, failHandler);
 
     const req = httpTestingController.expectOne('/pinned-opportunities');
     expect(req.request.method).toEqual('PUT');
+    expect(req.request.body).toEqual({
+      language_code: 'en',
+      topic_id: 'topic_id_1',
+    });
 
     req.flush({});
     flushMicrotasks();
@@ -687,7 +573,7 @@ describe('Contribution Opportunities backend API service', function () {
 
     contributionOpportunitiesBackendApiService
       .fetchReviewableTranslationOpportunitiesAsync(
-        AppConstants.TOPIC_SENTINEL_NAME_ALL
+        ContributorDashboardConstants.TOPIC_SENTINEL_ID_ALL
       )
       .then(successHandler, failHandler);
     const req = httpTestingController.expectOne(
@@ -707,37 +593,49 @@ describe('Contribution Opportunities backend API service', function () {
     expect(failHandler).not.toHaveBeenCalled();
   }));
 
-  it('should fetch V2 reviewable translation opportunities when feature flag is enabled', fakeAsync(() => {
-    spyOnProperty(mockPlatformFeatureService, 'status').and.returnValue({
-      EnableTranslationOppsWithNewOppModels: {
-        isEnabled: true,
-      },
-    } as unknown as FeatureStatusChecker);
+  it('should not send a topic ID when it is empty', fakeAsync(() => {
+    const successHandler = jasmine.createSpy('success');
+    const failHandler = jasmine.createSpy('fail');
 
+    contributionOpportunitiesBackendApiService
+      .fetchReviewableTranslationOpportunitiesAsync('')
+      .then(successHandler, failHandler);
+    const req = httpTestingController.expectOne(
+      '/getreviewableopportunitieshandler'
+    );
+    expect(req.request.params.has('topic_id')).toBeFalse();
+
+    req.flush({opportunities: []});
+    flushMicrotasks();
+
+    expect(successHandler).toHaveBeenCalledWith({opportunities: []});
+  }));
+
+  it('should fetch reviewable translation opportunities when language code is provided', fakeAsync(() => {
     const successHandler = jasmine.createSpy('success');
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
       .fetchReviewableTranslationOpportunitiesAsync(
-        AppConstants.TOPIC_SENTINEL_NAME_ALL,
+        ContributorDashboardConstants.TOPIC_SENTINEL_ID_ALL,
         'hi'
       )
       .then(successHandler, failHandler);
     // No entity type is supplied, so the parameter is left off and the
     // handler returns opportunities of every entity type.
     const req = httpTestingController.expectOne(
-      '/getreviewableopportunitieshandlerv2?language_code=hi'
+      '/getreviewableopportunitieshandler?language_code=hi'
     );
     expect(req.request.method).toEqual('GET');
 
     req.flush({
-      opportunities: [translationOpportunitiesV2[0]],
+      opportunities: [translationOpportunities[0]],
     });
     flushMicrotasks();
 
     const expectedOpportunity =
       ExplorationOpportunitySummary.createFromBackendDictV2(
-        translationOpportunitiesV2[0]
+        translationOpportunities[0]
       );
     expectedOpportunity.languageCode = 'hi';
 
@@ -747,26 +645,20 @@ describe('Contribution Opportunities backend API service', function () {
     expect(failHandler).not.toHaveBeenCalled();
   }));
 
-  it('should fetch V2 reviewable translation opportunities of a single entity type', fakeAsync(() => {
-    spyOnProperty(mockPlatformFeatureService, 'status').and.returnValue({
-      EnableTranslationOppsWithNewOppModels: {
-        isEnabled: true,
-      },
-    } as unknown as FeatureStatusChecker);
-
+  it('should fetch reviewable translation opportunities of a single entity type', fakeAsync(() => {
     const successHandler = jasmine.createSpy('success');
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
       .fetchReviewableTranslationOpportunitiesAsync(
-        AppConstants.TOPIC_SENTINEL_NAME_ALL,
+        ContributorDashboardConstants.TOPIC_SENTINEL_ID_ALL,
         'hi',
         AppConstants.ENTITY_TYPE.SKILL
       )
       .then(successHandler, failHandler);
 
     const req = httpTestingController.expectOne(
-      '/getreviewableopportunitieshandlerv2?language_code=hi&entity_type=skill'
+      '/getreviewableopportunitieshandler?language_code=hi&entity_type=skill'
     );
     expect(req.request.method).toEqual('GET');
     expect(req.request.params.get('entity_type')).toBe(
@@ -782,33 +674,27 @@ describe('Contribution Opportunities backend API service', function () {
     expect(failHandler).not.toHaveBeenCalled();
   }));
 
-  it('should fetch V2 reviewable translation opportunities from a topic when feature flag is enabled', fakeAsync(() => {
-    spyOnProperty(mockPlatformFeatureService, 'status').and.returnValue({
-      EnableTranslationOppsWithNewOppModels: {
-        isEnabled: true,
-      },
-    } as unknown as FeatureStatusChecker);
-
-    const topicName = translationOpportunitiesV2[1].topic_name;
+  it('should fetch reviewable translation opportunities from a topic', fakeAsync(() => {
+    const topicId = translationOpportunities[1].topic_ids[0];
     const successHandler = jasmine.createSpy('success');
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
-      .fetchReviewableTranslationOpportunitiesAsync(topicName, 'hi')
+      .fetchReviewableTranslationOpportunitiesAsync(topicId, 'hi')
       .then(successHandler, failHandler);
     const req = httpTestingController.expectOne(
-      '/getreviewableopportunitieshandlerv2?topic_name=Topic%202&language_code=hi'
+      '/getreviewableopportunitieshandler?topic_id=topic_id_2&language_code=hi'
     );
     expect(req.request.method).toEqual('GET');
 
     req.flush({
-      opportunities: [translationOpportunitiesV2[1]],
+      opportunities: [translationOpportunities[1]],
     });
     flushMicrotasks();
 
     const expectedOpportunity =
       ExplorationOpportunitySummary.createFromBackendDictV2(
-        translationOpportunitiesV2[1]
+        translationOpportunities[1]
       );
     expectedOpportunity.languageCode = 'hi';
 
@@ -818,153 +704,38 @@ describe('Contribution Opportunities backend API service', function () {
     expect(failHandler).not.toHaveBeenCalled();
   }));
 
-  it(
-    'should fail to fetch the V2 reviewable translation opportunities ' +
-      "when calling 'fetchReviewableTranslationOpportunitiesAsync' and feature flag is enabled",
-    fakeAsync(() => {
-      spyOnProperty(mockPlatformFeatureService, 'status').and.returnValue({
-        EnableTranslationOppsWithNewOppModels: {
-          isEnabled: true,
-        },
-      } as unknown as FeatureStatusChecker);
-
-      const successHandler = jasmine.createSpy('success');
-      const failHandler = jasmine.createSpy('fail');
-
-      contributionOpportunitiesBackendApiService
-        .fetchReviewableTranslationOpportunitiesAsync(
-          AppConstants.TOPIC_SENTINEL_NAME_ALL,
-          'hi'
-        )
-        .then(successHandler, failHandler);
-
-      const req = httpTestingController.expectOne(
-        '/getreviewableopportunitieshandlerv2?language_code=hi'
-      );
-      expect(req.request.method).toEqual('GET');
-
-      req.flush(
-        {
-          error: 'Failed to fetch V2 reviewable translation opportunities.',
-        },
-        {
-          status: 500,
-          statusText: 'Internal Server Error',
-        }
-      );
-      flushMicrotasks();
-
-      expect(successHandler).not.toHaveBeenCalled();
-      expect(failHandler).toHaveBeenCalledWith(
-        new Error('Failed to fetch V2 reviewable translation opportunities.')
-      );
-    })
-  );
-
-  it('should fetch reviewable translation opportunities from a topic', fakeAsync(() => {
-    const topicName = translationOpportunities[1].topic_name;
-    const successHandler = jasmine.createSpy('success');
-    const failHandler = jasmine.createSpy('fail');
-
-    contributionOpportunitiesBackendApiService
-      .fetchReviewableTranslationOpportunitiesAsync(topicName)
-      .then(successHandler, failHandler);
-    const req = httpTestingController.expectOne(
-      urlInterpolationService.interpolateUrl(
-        '/getreviewableopportunitieshandler?topic_name=<topicName>',
-        {topicName}
-      )
-    );
-    expect(req.request.method).toEqual('GET');
-
-    req.flush({
-      opportunities: translationOpportunities.filter(
-        opportunity => opportunity.topic_name === topicName
-      ),
-    });
-    flushMicrotasks();
-
-    expect(successHandler).toHaveBeenCalledWith({
-      opportunities: sampleTranslationOpportunitiesResponse.filter(
-        opportunity => opportunity.topicName === topicName
-      ),
-    });
-    expect(failHandler).not.toHaveBeenCalled();
-  }));
-
-  it('should fetch reviewable translation opportunities by language', fakeAsync(() => {
-    const languageCode = translationOpportunities[0].language_code;
+  it('should fail to fetch the reviewable translation opportunities when calling fetchReviewableTranslationOpportunitiesAsync', fakeAsync(() => {
     const successHandler = jasmine.createSpy('success');
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
       .fetchReviewableTranslationOpportunitiesAsync(
-        AppConstants.TOPIC_SENTINEL_NAME_ALL,
-        languageCode
+        ContributorDashboardConstants.TOPIC_SENTINEL_ID_ALL,
+        'hi'
       )
       .then(successHandler, failHandler);
 
     const req = httpTestingController.expectOne(
-      urlInterpolationService.interpolateUrl(
-        '/getreviewableopportunitieshandler?language_code=<languageCode>',
-        {languageCode}
-      )
+      '/getreviewableopportunitieshandler?language_code=hi'
     );
     expect(req.request.method).toEqual('GET');
 
-    req.flush({
-      opportunities: translationOpportunities.filter(
-        opportunity => opportunity.language_code === languageCode
-      ),
-    });
+    req.flush(
+      {
+        error: 'Failed to fetch reviewable translation opportunities.',
+      },
+      {
+        status: 500,
+        statusText: 'Internal Server Error',
+      }
+    );
     flushMicrotasks();
 
-    expect(successHandler).toHaveBeenCalledWith({
-      opportunities: sampleTranslationOpportunitiesResponse.filter(
-        opportunity => opportunity.languageCode === languageCode
-      ),
-    });
-    expect(failHandler).not.toHaveBeenCalled();
+    expect(successHandler).not.toHaveBeenCalled();
+    expect(failHandler).toHaveBeenCalledWith(
+      new Error('Failed to fetch reviewable translation opportunities.')
+    );
   }));
-
-  it(
-    'should fail to fetch reviewable translation opportunities ' +
-      'given invalid topic name when calling ' +
-      'fetchReviewableTranslationOpportunitiesAsync',
-    fakeAsync(() => {
-      const invalidTopicName = 'invalid';
-      const successHandler = jasmine.createSpy('success');
-      const failHandler = jasmine.createSpy('fail');
-
-      contributionOpportunitiesBackendApiService
-        .fetchReviewableTranslationOpportunitiesAsync(invalidTopicName)
-        .then(successHandler, failHandler);
-
-      const req = httpTestingController.expectOne(
-        urlInterpolationService.interpolateUrl(
-          '/getreviewableopportunitieshandler?topic_name=<invalidTopicName>',
-          {invalidTopicName}
-        )
-      );
-      expect(req.request.method).toEqual('GET');
-
-      req.flush(
-        {
-          error: 'Failed to fetch reviewable translation opportunities.',
-        },
-        {
-          status: 500,
-          statusText: 'Internal Server Error',
-        }
-      );
-      flushMicrotasks();
-
-      expect(successHandler).not.toHaveBeenCalled();
-      expect(failHandler).toHaveBeenCalledWith(
-        new Error('Failed to fetch reviewable translation opportunities.')
-      );
-    })
-  );
 
   it('should successfully fetch the featured translation languages', fakeAsync(() => {
     const successHandler = jasmine.createSpy('success');
@@ -1028,24 +799,30 @@ describe('Contribution Opportunities backend API service', function () {
     })
   );
 
-  it('should successfully fetch translatable topic names', fakeAsync(() => {
-    const topicNames = ['Topic 1', 'Topic 2'];
+  it('should successfully fetch translatable topics', fakeAsync(() => {
+    const topics = [
+      {id: 'topic_id_1', name: 'Topic 1'},
+      {id: 'topic_id_2', name: 'Topic 2'},
+    ];
     const successHandler = jasmine.createSpy('success');
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
-      .fetchTranslatableTopicNamesAsync()
+      .fetchTranslatableTopicsAsync()
       .then(successHandler, failHandler);
 
     const req = httpTestingController.expectOne('/gettranslatabletopicnames');
     expect(req.request.method).toEqual('GET');
 
-    req.flush({topic_names: topicNames});
+    req.flush({topics: topics});
     flushMicrotasks();
 
     expect(successHandler).toHaveBeenCalledWith([
-      AppConstants.TOPIC_SENTINEL_NAME_ALL,
-      ...topicNames,
+      {
+        id: ContributorDashboardConstants.TOPIC_SENTINEL_ID_ALL,
+        name: AppConstants.TOPIC_SENTINEL_NAME_ALL,
+      },
+      ...topics,
     ]);
     expect(failHandler).not.toHaveBeenCalled();
   }));
@@ -1053,10 +830,10 @@ describe('Contribution Opportunities backend API service', function () {
   it("should return empty response if 'gettranslatabletopicnames' call fails", fakeAsync(() => {
     const successHandler = jasmine.createSpy('success');
     const failHandler = jasmine.createSpy('fail');
-    const emptyResponse: string[] = [];
+    const emptyResponse: TranslatableTopic[] = [];
 
     contributionOpportunitiesBackendApiService
-      .fetchTranslatableTopicNamesAsync()
+      .fetchTranslatableTopicsAsync()
       .then(successHandler, failHandler);
 
     const req = httpTestingController.expectOne('/gettranslatabletopicnames');
@@ -1233,12 +1010,12 @@ describe('Contribution Opportunities backend API service', function () {
     })
   );
 
-  it('should successfully fetch translatable topic names per classroom', fakeAsync(() => {
+  it('should successfully fetch translatable topics per classroom', fakeAsync(() => {
     const successHandler = jasmine.createSpy('success');
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
-      .fetchTranslatableTopicNamesPerClassroomAsync()
+      .fetchTranslatableTopicsPerClassroomAsync()
       .then(successHandler, failHandler);
 
     const req = httpTestingController.expectOne(
@@ -1249,16 +1026,50 @@ describe('Contribution Opportunities backend API service', function () {
     req.flush(sampleTopicsPerClassroomBackendDict);
     flushMicrotasks();
 
+    // The "all topics" option is only added to the group of topics that do
+    // not belong to any classroom.
     const expectedResponse = [
-      {classroom: 'Class 1', topics: ['Topic 1', 'Topic 2']},
-      {classroom: 'Class 2', topics: ['Topic 3']},
+      {
+        classroom: 'Class 1',
+        topics: [
+          {id: 'topic_id_1', name: 'Topic 1', completeness: 20},
+          {id: 'topic_id_2', name: 'Topic 2', completeness: 80},
+        ],
+      },
+      {
+        classroom: 'Class 2',
+        topics: [{id: 'topic_id_3', name: 'Topic 3', completeness: 50}],
+      },
       {
         classroom: '',
-        topics: [AppConstants.TOPIC_SENTINEL_NAME_ALL, 'Topic 4'],
+        topics: [
+          {...ALL_TOPICS_OPTION, completeness: null},
+          {id: 'topic_id_4', name: 'Topic 4', completeness: 30},
+        ],
       },
     ];
 
     expect(successHandler).toHaveBeenCalledWith(expectedResponse);
+    expect(failHandler).not.toHaveBeenCalled();
+  }));
+
+  it('should pass language_code when fetching topics for a language', fakeAsync(() => {
+    const successHandler = jasmine.createSpy('success');
+    const failHandler = jasmine.createSpy('fail');
+
+    contributionOpportunitiesBackendApiService
+      .fetchTranslatableTopicsPerClassroomAsync('hi')
+      .then(successHandler, failHandler);
+
+    const req = httpTestingController.expectOne(
+      '/gettranslatabletopicnamesperclassroom?language_code=hi'
+    );
+    expect(req.request.method).toEqual('GET');
+
+    req.flush(sampleTopicsPerClassroomBackendDict);
+    flushMicrotasks();
+
+    expect(successHandler).toHaveBeenCalled();
     expect(failHandler).not.toHaveBeenCalled();
   }));
 
@@ -1267,7 +1078,7 @@ describe('Contribution Opportunities backend API service', function () {
     const failHandler = jasmine.createSpy('fail');
 
     contributionOpportunitiesBackendApiService
-      .fetchTranslatableTopicNamesPerClassroomAsync()
+      .fetchTranslatableTopicsPerClassroomAsync()
       .then(successHandler, failHandler);
 
     const req = httpTestingController.expectOne(

@@ -17,12 +17,11 @@
  * contributors to contribute.
  */
 
-import {HttpClient} from '@angular/common/http';
+import {HttpClient, HttpParams} from '@angular/common/http';
 import {Injectable} from '@angular/core';
 
 import {
   ExplorationOpportunitySummary,
-  ExplorationOpportunitySummaryBackendDict,
   TranslationOpportunityCardInfoBackendDict,
 } from 'domain/opportunity/exploration-opportunity-summary.model';
 import {
@@ -35,19 +34,12 @@ import {
   FeaturedTranslationLanguageBackendDict,
 } from 'domain/opportunity/featured-translation-language.model';
 import {UserService} from 'services/user.service';
-import {PlatformFeatureService} from 'services/platform-feature.service';
 
 import {AppConstants} from 'app.constants';
 import {ContributorDashboardConstants} from 'pages/contributor-dashboard-page/contributor-dashboard-page.constants';
 
 interface SkillContributionOpportunitiesBackendDict {
   opportunities: SkillOpportunityBackendDict[];
-  next_cursor: string;
-  more: boolean;
-}
-
-interface TranslationContributionOpportunitiesBackendDict {
-  opportunities: ExplorationOpportunitySummaryBackendDict[];
   next_cursor: string;
   more: boolean;
 }
@@ -60,10 +52,6 @@ interface TranslationContributionOpportunitiesBackendDictV2 {
 
 interface OpportunitiesCountBackendDict {
   total_count: number;
-}
-
-interface ReviewableTranslationOpportunitiesBackendDict {
-  opportunities: ExplorationOpportunitySummaryBackendDict[];
 }
 
 interface ReviewableTranslationOpportunitiesBackendDictV2 {
@@ -90,18 +78,39 @@ interface FeaturedTranslationLanguagesBackendDict {
   featured_translation_languages: FeaturedTranslationLanguageBackendDict[];
 }
 
-interface TopicNamesBackendDict {
-  topic_names: string[];
+// A topic that can be selected in the contributor dashboard's topic filter.
+// The ID is what gets tracked and sent to the backend, since topic names can
+// change, and the name is only used for display purposes.
+export interface TranslatableTopic {
+  id: string;
+  name: string;
 }
 
-interface TopicNamesPerClassroomDict {
+// A translatable topic annotated with how much of it has been translated
+// into a given language. The completeness is null when no language was
+// requested.
+export interface TranslatableTopicWithCompleteness extends TranslatableTopic {
+  completeness: number | null;
+}
+
+export interface TranslatableTopicsPerClassroom {
   classroom: string;
-  topics: string[];
+  topics: TranslatableTopicWithCompleteness[];
 }
 
-interface TopicNamesPerClassroomBackendDict {
-  topic_names_per_classroom: TopicNamesPerClassroomDict[];
+interface TranslatableTopicsBackendDict {
+  topics: TranslatableTopic[];
 }
+
+interface TranslatableTopicsPerClassroomBackendDict {
+  topics_per_classroom: TranslatableTopicsPerClassroom[];
+}
+
+// The option that represents "all topics" in the topic filter.
+export const ALL_TOPICS_OPTION: TranslatableTopic = {
+  id: ContributorDashboardConstants.TOPIC_SENTINEL_ID_ALL,
+  name: AppConstants.TOPIC_SENTINEL_NAME_ALL,
+};
 
 interface PreferredTranslationLanguageBackendDict {
   preferred_translation_language_code: string | null;
@@ -115,8 +124,7 @@ export class ContributionOpportunitiesBackendApiService {
   constructor(
     private urlInterpolationService: UrlInterpolationService,
     private http: HttpClient,
-    private userService: UserService,
-    private platformFeatureService: PlatformFeatureService
+    private userService: UserService
   ) {}
 
   private UPDATE_PINNED_OPPORTUNITY_HANDLER_URL = '/pinned-opportunities';
@@ -158,13 +166,13 @@ export class ContributionOpportunitiesBackendApiService {
 
   async pinTranslationOpportunity(
     languageCode: string,
-    topicName: string,
+    topicId: string,
     explorationId: string
   ): Promise<void> {
     return this.http
       .put<void>(this.UPDATE_PINNED_OPPORTUNITY_HANDLER_URL, {
         language_code: languageCode,
-        topic_id: topicName,
+        topic_id: topicId,
         opportunity_id: explorationId,
       })
       .toPromise();
@@ -172,83 +180,47 @@ export class ContributionOpportunitiesBackendApiService {
 
   async unpinTranslationOpportunity(
     languageCode: string,
-    topicName: string
+    topicId: string
   ): Promise<void> {
     return this.http
       .put<void>(this.UPDATE_PINNED_OPPORTUNITY_HANDLER_URL, {
         language_code: languageCode,
-        topic_id: topicName,
+        topic_id: topicId,
       })
       .toPromise();
   }
 
   async fetchTranslationOpportunitiesAsync(
     languageCode: string,
-    topicName: string,
+    topicId: string,
     cursor: string,
     entityType?: string
   ): Promise<TranslationContributionOpportunities> {
-    if (
-      this.platformFeatureService.status.EnableTranslationOppsWithNewOppModels
-        .isEnabled
-    ) {
-      const params: Record<string, string> = {
-        language_code: languageCode,
-        topic_name:
-          topicName === AppConstants.TOPIC_SENTINEL_NAME_ALL ? '' : topicName,
-        cursor: cursor,
-      };
-      if (this.shouldFilterByEntityType(entityType)) {
-        params.entity_type = entityType as string;
-      }
-
-      return this.http
-        .get<TranslationContributionOpportunitiesBackendDictV2>(
-          '/opportunitieshandlerv2',
-          {params}
-        )
-        .toPromise()
-        .then(
-          data => {
-            const opportunities = data.opportunities.map(dict => {
-              const summary =
-                ExplorationOpportunitySummary.createFromBackendDictV2(dict);
-              summary.languageCode = languageCode;
-              return summary;
-            });
-
-            return {
-              opportunities: opportunities,
-              nextCursor: data.next_cursor,
-              more: data.more,
-            };
-          },
-          errorResponse => {
-            throw new Error(errorResponse.error.error);
-          }
-        );
-    }
-
-    const params = {
+    const params: Record<string, string> = {
       language_code: languageCode,
-      topic_name:
-        topicName === AppConstants.TOPIC_SENTINEL_NAME_ALL ? '' : topicName,
       cursor: cursor,
     };
+    if (this.shouldFilterByTopic(topicId)) {
+      params.topic_id = topicId;
+    }
+    if (this.shouldFilterByEntityType(entityType)) {
+      params.entity_type = entityType as string;
+    }
 
     return this.http
-      .get<TranslationContributionOpportunitiesBackendDict>(
-        this.urlInterpolationService.interpolateUrl(this.urlTemplate, {
-          opportunityType: AppConstants.OPPORTUNITY_TYPE_TRANSLATION,
-        }),
+      .get<TranslationContributionOpportunitiesBackendDictV2>(
+        '/opportunitieshandler',
         {params}
       )
       .toPromise()
       .then(
         data => {
-          const opportunities = data.opportunities.map(dict =>
-            ExplorationOpportunitySummary.createFromBackendDict(dict)
-          );
+          const opportunities = data.opportunities.map(dict => {
+            const summary =
+              ExplorationOpportunitySummary.createFromBackendDictV2(dict);
+            summary.languageCode = languageCode;
+            return summary;
+          });
 
           return {
             opportunities: opportunities,
@@ -276,58 +248,39 @@ export class ContributionOpportunitiesBackendApiService {
     );
   }
 
+  /**
+   * Returns whether the opportunity request should carry a topic_id
+   * parameter. An empty topic ID, or the "all" sentinel, both mean that
+   * opportunities from every topic are wanted, which the handlers express by
+   * the parameter being omitted.
+   */
+  private shouldFilterByTopic(topicId: string): boolean {
+    return (
+      topicId !== '' &&
+      topicId !== ContributorDashboardConstants.TOPIC_SENTINEL_ID_ALL
+    );
+  }
+
   async fetchReviewableTranslationOpportunitiesAsync(
-    topicName: string,
+    topicId: string,
     languageCode?: string,
     entityType?: string
   ): Promise<FetchedReviewableTranslationOpportunitiesResponse> {
     const params: Record<string, string> = {};
 
-    if (topicName !== AppConstants.TOPIC_SENTINEL_NAME_ALL) {
-      params.topic_name = topicName;
+    if (this.shouldFilterByTopic(topicId)) {
+      params.topic_id = topicId;
     }
 
     if (languageCode && languageCode !== '') {
       params.language_code = languageCode;
     }
 
-    if (
-      this.platformFeatureService.status.EnableTranslationOppsWithNewOppModels
-        .isEnabled
-    ) {
-      if (this.shouldFilterByEntityType(entityType)) {
-        params.entity_type = entityType as string;
-      }
-      return this.http
-        .get<ReviewableTranslationOpportunitiesBackendDictV2>(
-          '/getreviewableopportunitieshandlerv2',
-          {
-            params,
-          } as Object
-        )
-        .toPromise()
-        .then(
-          data => {
-            const opportunities = data.opportunities.map(dict => {
-              const summary =
-                ExplorationOpportunitySummary.createFromBackendDictV2(dict);
-              if (languageCode) {
-                summary.languageCode = languageCode;
-              }
-              return summary;
-            });
-            return {
-              opportunities,
-            };
-          },
-          errorResponse => {
-            throw new Error(errorResponse.error.error);
-          }
-        );
+    if (this.shouldFilterByEntityType(entityType)) {
+      params.entity_type = entityType as string;
     }
-
     return this.http
-      .get<ReviewableTranslationOpportunitiesBackendDict>(
+      .get<ReviewableTranslationOpportunitiesBackendDictV2>(
         '/getreviewableopportunitieshandler',
         {
           params,
@@ -336,9 +289,14 @@ export class ContributionOpportunitiesBackendApiService {
       .toPromise()
       .then(
         data => {
-          const opportunities = data.opportunities.map(dict =>
-            ExplorationOpportunitySummary.createFromBackendDict(dict)
-          );
+          const opportunities = data.opportunities.map(dict => {
+            const summary =
+              ExplorationOpportunitySummary.createFromBackendDictV2(dict);
+            if (languageCode) {
+              summary.languageCode = languageCode;
+            }
+            return summary;
+          });
           return {
             opportunities,
           };
@@ -367,34 +325,39 @@ export class ContributionOpportunitiesBackendApiService {
     }
   }
 
-  async fetchTranslatableTopicNamesAsync(): Promise<string[]> {
+  async fetchTranslatableTopicsAsync(): Promise<TranslatableTopic[]> {
     try {
       const response = await this.http
-        .get<TopicNamesBackendDict>('/gettranslatabletopicnames')
+        .get<TranslatableTopicsBackendDict>('/gettranslatabletopicnames')
         .toPromise();
 
-      return [AppConstants.TOPIC_SENTINEL_NAME_ALL, ...response.topic_names];
+      return [ALL_TOPICS_OPTION, ...response.topics];
     } catch {
       return [];
     }
   }
 
-  async fetchTranslatableTopicNamesPerClassroomAsync(): Promise<
-    TopicNamesPerClassroomDict[]
-  > {
+  async fetchTranslatableTopicsPerClassroomAsync(
+    languageCode?: string
+  ): Promise<TranslatableTopicsPerClassroom[]> {
     try {
+      let params = new HttpParams();
+      if (languageCode) {
+        params = params.set('language_code', languageCode);
+      }
       const response = await this.http
-        .get<TopicNamesPerClassroomBackendDict>(
-          '/gettranslatabletopicnamesperclassroom'
+        .get<TranslatableTopicsPerClassroomBackendDict>(
+          '/gettranslatabletopicnamesperclassroom',
+          {params}
         )
         .toPromise();
 
-      const topicsPerClassroom = response.topic_names_per_classroom.map(
+      const topicsPerClassroom = response.topics_per_classroom.map(
         ({classroom, topics}) => ({
           classroom,
           topics:
             classroom === ''
-              ? [AppConstants.TOPIC_SENTINEL_NAME_ALL, ...topics]
+              ? [{...ALL_TOPICS_OPTION, completeness: null}, ...topics]
               : topics,
         })
       );
@@ -443,13 +406,13 @@ export class ContributionOpportunitiesBackendApiService {
 
   async fetchOpportunitiesCountAsync(
     opportunityType: string,
-    topicName: string,
+    topicId: string,
     languageCode: string = '',
     entityType?: string
   ): Promise<number> {
     const queryParams: Record<string, string> = {};
-    if (topicName) {
-      queryParams.topic_name = topicName;
+    if (this.shouldFilterByTopic(topicId)) {
+      queryParams.topic_id = topicId;
     }
     if (languageCode) {
       queryParams.language_code = languageCode;

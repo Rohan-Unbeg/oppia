@@ -30,6 +30,7 @@ class PartialExplorationOpportunitySummaryDict(TypedDict):
     """
 
     id: str
+    topic_id: str
     topic_name: str
     story_title: str
     chapter_title: str
@@ -49,7 +50,6 @@ class ExplorationOpportunitySummaryDict(
     It gets the required fields from PartialExplorationOpportunitySummaryDict.
     """
 
-    topic_id: str
     story_id: str
     incomplete_translation_language_codes: List[str]
     language_codes_needing_voice_artists: List[str]
@@ -201,6 +201,7 @@ class ExplorationOpportunitySummary:
         """
         return {
             'id': self.id,
+            'topic_id': self.topic_id,
             'topic_name': self.topic_name,
             'story_title': self.story_title,
             'chapter_title': self.chapter_title,
@@ -694,6 +695,11 @@ class TranslationOpportunityCardInfo(TranslationOpportunity):
         self.story_title = story_title
         self.language_code = language_code
         self.reviewer_only_content_count = reviewer_only_content_count
+
+    @property
+    def chapter_title(self) -> str:
+        """Returns the chapter title (for exploration opportunities)."""
+        return self.entity_description
 
     def to_dict(self) -> TranslationOpportunityCardInfoDict:
         """Returns a dict representation of the card info."""

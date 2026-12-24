@@ -16,8 +16,6 @@
  * @fileoverview Tests for translate-text service.
  */
 
-// @ts-nocheck
-
 import {
   HttpClientTestingModule,
   HttpTestingController,
@@ -26,32 +24,21 @@ import {TestBed, fakeAsync, flushMicrotasks} from '@angular/core/testing';
 
 import {
   StateAndContent,
+  TranslatableItem,
   TranslateTextService,
 } from 'pages/contributor-dashboard-page/services/translate-text.service';
 import {TRANSLATION_DATA_FORMAT_SET_OF_UNICODE_STRING} from 'domain/exploration/written-translation.model';
-import {PlatformFeatureService} from 'services/platform-feature.service';
-import {FeatureStatusChecker} from 'domain/feature-flag/feature-status-summary.model';
 import {AppConstants} from 'app.constants';
-import {ReadOnlyExplorationBackendApiService} from 'domain/exploration/read-only-exploration-backend-api.service';
+import {
+  FetchExplorationBackendResponse,
+  ReadOnlyExplorationBackendApiService,
+} from 'domain/exploration/read-only-exploration-backend-api.service';
 import {ComputeGraphService} from 'services/compute-graph.service';
-
-class MockPlatformFeatureService {
-  isTranslationOppsEnabled = false;
-
-  get status() {
-    return {
-      EnableTranslationOppsWithNewOppModels: {
-        isEnabled: this.isTranslationOppsEnabled,
-      },
-    };
-  }
-}
 
 describe('TranslateTextService', () => {
   let translateTextService: TranslateTextService;
   let stateContent: StateAndContent;
   let httpTestingController: HttpTestingController;
-  let mockPlatformFeatureService: MockPlatformFeatureService;
   let readOnlyExplorationBackendApiService: jasmine.SpyObj<ReadOnlyExplorationBackendApiService>;
   let computeGraphService: jasmine.SpyObj<ComputeGraphService>;
   const getTranslatableItem = (text: string) => {
@@ -64,16 +51,94 @@ describe('TranslateTextService', () => {
     };
   };
 
+  const createTranslatableContentsResponse = (
+    mapping: Record<
+      string,
+      Record<
+        string,
+        {
+          content_value: string | string[];
+          content_format?: string;
+          content_type?: string;
+        }
+      >
+    >
+  ) => {
+    const translatableContents = [];
+    for (const [stateName, contentIds] of Object.entries(mapping)) {
+      for (const [contentId, item] of Object.entries(contentIds)) {
+        translatableContents.push({
+          content_id: contentId,
+          content_type: item.content_type || 'content',
+          content_format: item.content_format || 'html',
+          content_value: item.content_value,
+          grouping_key: stateName,
+        });
+      }
+    }
+    return {
+      translatable_contents: translatableContents,
+      version: '1',
+    };
+  };
+
+  const createSampleReadOnlyExplorationBackendResponse = (
+    initStateName: string = 'stateName1'
+  ): FetchExplorationBackendResponse => {
+    return {
+      exploration_id: '0',
+      is_logged_in: true,
+      session_id: 'KERH',
+      draft_change_list_id: 0,
+      displayable_language_codes: [],
+      exploration: {
+        init_state_name: initStateName,
+        param_changes: [],
+        param_specs: {},
+        states: {},
+        title: 'Exploration',
+        language_code: 'en',
+        next_content_id_index: 5,
+        objective: 'To learn',
+      },
+      exploration_metadata: {
+        title: 'Exploration',
+        category: 'Algebra',
+        objective: 'To learn',
+        language_code: 'en',
+        tags: [],
+        blurb: '',
+        author_notes: '',
+        states_schema_version: 50,
+        init_state_name: initStateName,
+        param_specs: {},
+        param_changes: [],
+        auto_tts_enabled: false,
+        edits_allowed: true,
+      },
+      version: 1,
+      can_edit: true,
+      preferred_audio_language_code: 'en',
+      preferred_language_codes: [],
+      auto_tts_enabled: true,
+      record_playthrough_probability: 1,
+      has_viewed_lesson_info_modal_once: false,
+      furthest_reached_checkpoint_exp_version: 1,
+      furthest_reached_checkpoint_state_name: 'State B',
+      most_recently_reached_checkpoint_state_name: 'State A',
+      most_recently_reached_checkpoint_exp_version: 1,
+    };
+  };
+
   beforeEach(() => {
-    mockPlatformFeatureService = new MockPlatformFeatureService();
     readOnlyExplorationBackendApiService = jasmine.createSpyObj(
       'ReadOnlyExplorationBackendApiService',
       ['fetchExplorationAsync']
     );
     readOnlyExplorationBackendApiService.fetchExplorationAsync.and.returnValue(
-      Promise.resolve({
-        exploration: {init_state_name: 'stateName1', states: {}},
-      })
+      Promise.resolve(
+        createSampleReadOnlyExplorationBackendResponse('stateName1')
+      )
     );
     computeGraphService = jasmine.createSpyObj('ComputeGraphService', [
       'computeBfsTraversalOfStates',
@@ -82,10 +147,6 @@ describe('TranslateTextService', () => {
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule],
       providers: [
-        {
-          provide: PlatformFeatureService,
-          useValue: mockPlatformFeatureService,
-        },
         {
           provide: ReadOnlyExplorationBackendApiService,
           useValue: readOnlyExplorationBackendApiService,
@@ -131,12 +192,11 @@ describe('TranslateTextService', () => {
 
       translateTextService.init('1', 'en', () => {});
       const req = httpTestingController.expectOne(
-        '/gettranslatabletexthandler?exp_id=1&language_code=en'
+        '/gettranslatablecontentshandler?entity_id=1&entity_type=exploration&language_code=en'
       );
-      req.flush({
-        state_names_to_content_id_mapping: sampleStateWiseContentMapping,
-        version: 1,
-      });
+      req.flush(
+        createTranslatableContentsResponse(sampleStateWiseContentMapping)
+      );
       flushMicrotasks();
 
       expect(
@@ -165,17 +225,16 @@ describe('TranslateTextService', () => {
       ]);
       translateTextService.init('1', 'en', () => {});
       const req = httpTestingController.expectOne(
-        '/gettranslatabletexthandler?exp_id=1&language_code=en'
+        '/gettranslatablecontentshandler?entity_id=1&entity_type=exploration&language_code=en'
       );
-      req.flush({
-        state_names_to_content_id_mapping: {
+      req.flush(
+        createTranslatableContentsResponse({
           start: {stateContent: getTranslatableItem('state text')},
           [AppConstants.DEFAULT_SUGGESTION_STATE_NAME]: {
             genericContent: getTranslatableItem('generic text'),
           },
-        },
-        version: 1,
-      });
+        })
+      );
       flushMicrotasks();
 
       expect(
@@ -190,15 +249,14 @@ describe('TranslateTextService', () => {
       const successCallback = jasmine.createSpy('successCallback');
       translateTextService.init('1', 'en', successCallback);
       const req = httpTestingController.expectOne(
-        '/gettranslatabletexthandler?exp_id=1&language_code=en'
+        '/gettranslatablecontentshandler?entity_id=1&entity_type=exploration&language_code=en'
       );
-      req.flush({
-        state_names_to_content_id_mapping: {
+      req.flush(
+        createTranslatableContentsResponse({
           tail: {tailContent: getTranslatableItem('tail text')},
           start: {startContent: getTranslatableItem('start text')},
-        },
-        version: 1,
-      });
+        })
+      );
       flushMicrotasks();
 
       expect(successCallback).toHaveBeenCalled();
@@ -206,10 +264,9 @@ describe('TranslateTextService', () => {
     }));
 
     it('should keep backend order for non-exploration content', fakeAsync(() => {
-      mockPlatformFeatureService.isTranslationOppsEnabled = true;
       translateTextService.init('skill1', 'en', () => {}, 'skill');
       const req = httpTestingController.expectOne(
-        '/gettranslatablecontentshandlerv2?entity_id=skill1&entity_type=skill&language_code=en'
+        '/gettranslatablecontentshandler?entity_id=skill1&entity_type=skill&language_code=en'
       );
       req.flush({
         translatable_contents: [
@@ -249,13 +306,12 @@ describe('TranslateTextService', () => {
       };
       translateTextService.init('1', 'en', () => {});
       const req = httpTestingController.expectOne(
-        '/gettranslatabletexthandler?exp_id=1&language_code=en'
+        '/gettranslatablecontentshandler?entity_id=1&entity_type=exploration&language_code=en'
       );
       expect(req.request.method).toEqual('GET');
-      req.flush({
-        state_names_to_content_id_mapping: sampleStateWiseContentMapping,
-        version: 1,
-      });
+      req.flush(
+        createTranslatableContentsResponse(sampleStateWiseContentMapping)
+      );
       flushMicrotasks();
 
       const expectedTextAndAvailability3 = {
@@ -324,7 +380,7 @@ describe('TranslateTextService', () => {
     }));
 
     it('should return no more available for states with no texts', fakeAsync(() => {
-      const expectedTextAndAvailability = {
+      const expectedTextAndAvailability: TranslatableItem = {
         text: 'text1',
         more: false,
         status: 'pending',
@@ -340,13 +396,12 @@ describe('TranslateTextService', () => {
       };
       translateTextService.init('1', 'en', () => {});
       const req = httpTestingController.expectOne(
-        '/gettranslatabletexthandler?exp_id=1&language_code=en'
+        '/gettranslatablecontentshandler?entity_id=1&entity_type=exploration&language_code=en'
       );
       expect(req.request.method).toEqual('GET');
-      req.flush({
-        state_names_to_content_id_mapping: sampleStateWiseContentMapping,
-        version: 1,
-      });
+      req.flush(
+        createTranslatableContentsResponse(sampleStateWiseContentMapping)
+      );
       flushMicrotasks();
 
       const textAndAvailability = translateTextService.getTextToTranslate();
@@ -355,7 +410,7 @@ describe('TranslateTextService', () => {
     }));
 
     it('should return no text or metadata for completely empty states', fakeAsync(() => {
-      const expectedTextAndAvailability = {
+      const expectedTextAndAvailability: TranslatableItem = {
         text: '',
         more: false,
         status: 'pending',
@@ -371,13 +426,12 @@ describe('TranslateTextService', () => {
       };
       translateTextService.init('1', 'en', () => {});
       const req = httpTestingController.expectOne(
-        '/gettranslatabletexthandler?exp_id=1&language_code=en'
+        '/gettranslatablecontentshandler?entity_id=1&entity_type=exploration&language_code=en'
       );
       expect(req.request.method).toEqual('GET');
-      req.flush({
-        state_names_to_content_id_mapping: sampleStateWiseContentMapping,
-        version: 1,
-      });
+      req.flush(
+        createTranslatableContentsResponse(sampleStateWiseContentMapping)
+      );
       flushMicrotasks();
 
       const textAndAvailability = translateTextService.getTextToTranslate();
@@ -404,13 +458,12 @@ describe('TranslateTextService', () => {
       };
       translateTextService.init('1', 'en', () => {});
       const req = httpTestingController.expectOne(
-        '/gettranslatabletexthandler?exp_id=1&language_code=en'
+        '/gettranslatablecontentshandler?entity_id=1&entity_type=exploration&language_code=en'
       );
       expect(req.request.method).toEqual('GET');
-      req.flush({
-        state_names_to_content_id_mapping: sampleStateWiseContentMapping,
-        version: 1,
-      });
+      req.flush(
+        createTranslatableContentsResponse(sampleStateWiseContentMapping)
+      );
       flushMicrotasks();
 
       const textAndAvailability = translateTextService.getTextToTranslate();
@@ -418,13 +471,7 @@ describe('TranslateTextService', () => {
       expect(textAndAvailability.translation).toEqual([]);
     }));
 
-    it('should initialize correctly for V2 when feature flag is enabled', fakeAsync(() => {
-      spyOnProperty(mockPlatformFeatureService, 'status').and.returnValue({
-        EnableTranslationOppsWithNewOppModels: {
-          isEnabled: true,
-        },
-      } as unknown as FeatureStatusChecker);
-
+    it('should initialize correctly for exploration', fakeAsync(() => {
       const sampleDataResults = {
         translatable_contents: [
           {
@@ -440,7 +487,7 @@ describe('TranslateTextService', () => {
 
       translateTextService.init('1', 'en', () => {}, 'exploration');
       const req = httpTestingController.expectOne(
-        '/gettranslatablecontentshandlerv2?entity_id=1&entity_type=exploration&language_code=en'
+        '/gettranslatablecontentshandler?entity_id=1&entity_type=exploration&language_code=en'
       );
       expect(req.request.method).toEqual('GET');
       req.flush(sampleDataResults);
@@ -533,13 +580,12 @@ describe('TranslateTextService', () => {
 
       translateTextService.init('1', 'en', () => {});
       let req = httpTestingController.expectOne(
-        '/gettranslatabletexthandler?exp_id=1&language_code=en'
+        '/gettranslatablecontentshandler?entity_id=1&entity_type=exploration&language_code=en'
       );
       expect(req.request.method).toEqual('GET');
-      req.flush({
-        state_names_to_content_id_mapping: sampleStateWiseContentMapping,
-        version: 1,
-      });
+      req.flush(
+        createTranslatableContentsResponse(sampleStateWiseContentMapping)
+      );
       flushMicrotasks();
 
       translateTextService.getTextToTranslate();
@@ -569,6 +615,41 @@ describe('TranslateTextService', () => {
       expect(errorCallback).not.toHaveBeenCalled();
     }));
 
+    it('should send the auto-generation metadata with the suggestion', fakeAsync(() => {
+      translateTextService.init('1', 'en', () => {});
+      let req = httpTestingController.expectOne(
+        '/gettranslatablecontentshandler?entity_id=1&entity_type=exploration&language_code=en'
+      );
+      req.flush(
+        createTranslatableContentsResponse({
+          stateName1: {
+            contentId1: getTranslatableItem('text1'),
+          },
+        })
+      );
+      flushMicrotasks();
+      translateTextService.getTextToTranslate();
+
+      translateTextService.suggestTranslatedText(
+        'translated text',
+        'hi',
+        [],
+        'html',
+        () => {},
+        () => {},
+        {wasAutoGenerated: true, provider: 'gcp', wasEdited: true}
+      );
+      flushMicrotasks();
+
+      req = httpTestingController.expectOne('/suggestionhandler/');
+      const payload = JSON.parse(req.request.body.get('payload'));
+      expect(payload.change_cmd.was_auto_generated).toBeTrue();
+      expect(payload.change_cmd.auto_generation_provider).toBe('gcp');
+      expect(payload.change_cmd.was_edited).toBeTrue();
+      req.flush({});
+      flushMicrotasks();
+    }));
+
     it('should not throw when active translation item is reset before api success response', fakeAsync(() => {
       const sampleStateWiseContentMapping = {
         stateName1: {
@@ -578,13 +659,12 @@ describe('TranslateTextService', () => {
 
       translateTextService.init('1', 'en', () => {});
       let req = httpTestingController.expectOne(
-        '/gettranslatabletexthandler?exp_id=1&language_code=en'
+        '/gettranslatablecontentshandler?entity_id=1&entity_type=exploration&language_code=en'
       );
       expect(req.request.method).toEqual('GET');
-      req.flush({
-        state_names_to_content_id_mapping: sampleStateWiseContentMapping,
-        version: 1,
-      });
+      req.flush(
+        createTranslatableContentsResponse(sampleStateWiseContentMapping)
+      );
       flushMicrotasks();
 
       translateTextService.getTextToTranslate();

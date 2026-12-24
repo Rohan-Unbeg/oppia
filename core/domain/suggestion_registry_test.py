@@ -19,7 +19,7 @@ from __future__ import annotations
 import datetime
 import os
 
-from core import feconf, utils
+from core import android_validation_constants, feconf, utils
 from core.constants import constants
 from core.domain import (
     change_domain,
@@ -62,7 +62,6 @@ ChangeType = Dict[
 
 
 class MockInvalidSuggestion(suggestion_registry.BaseSuggestion):
-
     def __init__(self) -> None:  # pylint: disable=super-init-not-called
         pass
 
@@ -1188,20 +1187,17 @@ class SuggestionTranslateContentUnitTests(test_utils.GenericTestBase):
             'edited_by_reviewer': False,
         }
 
-        opportunity_models.ExplorationOpportunitySummaryModel(
-            id='exp1',
-            topic_id='Topic1',
-            topic_name='New Topic',
-            story_id='Story1',
-            story_title='New Story',
-            chapter_title='New chapter',
+        opportunity_models.TranslationOpportunityModel(
+            id=f'{feconf.ENTITY_TYPE_EXPLORATION}.exp1',
+            entity_type=feconf.ENTITY_TYPE_EXPLORATION,
+            entity_id='exp1',
+            topic_ids=['Topic1'],
             content_count=10,
-            translation_counts={},
             incomplete_translation_language_codes=[
                 language['id']
                 for language in constants.SUPPORTED_AUDIO_LANGUAGES
             ],
-            language_codes_needing_voice_artists=['en'],
+            translation_counts={},
         ).put()
 
     def test_pre_update_validate_fails_for_invalid_change_cmd(self) -> None:
@@ -1397,6 +1393,76 @@ class SuggestionTranslateContentUnitTests(test_utils.GenericTestBase):
             utils.ValidationError,
             'Translation exceeds the allowed character limit. The translation '
             'for the above content must be 36 characters or fewer.',
+        ):
+            suggestion.validate()
+
+    def test_validate_suggestion_with_too_long_topic_name_fails(
+        self,
+    ) -> None:
+        expected_suggestion_dict = self.suggestion_dict.copy()
+        change_cmd = dict(expected_suggestion_dict['change_cmd'])
+        change_cmd['content_id'] = feconf.TOPIC_NAME_CONTENT_ID
+        change_cmd['translation_html'] = 'a' * (
+            android_validation_constants.MAX_CHARS_IN_TOPIC_NAME + 1
+        )
+        expected_suggestion_dict['change_cmd'] = change_cmd
+
+        suggestion = suggestion_registry.SuggestionTranslateContent(
+            expected_suggestion_dict['suggestion_id'],
+            expected_suggestion_dict['target_id'],
+            expected_suggestion_dict['target_version_at_submission'],
+            expected_suggestion_dict['status'],
+            self.author_id,
+            self.reviewer_id,
+            expected_suggestion_dict['change_cmd'],
+            expected_suggestion_dict['score_category'],
+            expected_suggestion_dict['language_code'],
+            False,
+            self.fake_date,
+            self.fake_date,
+            target_type=feconf.ENTITY_TYPE_TOPIC,
+        )
+
+        with self.assertRaisesRegex(
+            utils.ValidationError,
+            'Translation exceeds the allowed character limit. The translation '
+            'for the above content must be %s characters or fewer.'
+            % android_validation_constants.MAX_CHARS_IN_TOPIC_NAME,
+        ):
+            suggestion.validate()
+
+    def test_validate_suggestion_with_too_long_topic_description_fails(
+        self,
+    ) -> None:
+        expected_suggestion_dict = self.suggestion_dict.copy()
+        change_cmd = dict(expected_suggestion_dict['change_cmd'])
+        change_cmd['content_id'] = feconf.TOPIC_DESCRIPTION_CONTENT_ID
+        change_cmd['translation_html'] = 'a' * (
+            android_validation_constants.MAX_CHARS_IN_TOPIC_DESCRIPTION + 1
+        )
+        expected_suggestion_dict['change_cmd'] = change_cmd
+
+        suggestion = suggestion_registry.SuggestionTranslateContent(
+            expected_suggestion_dict['suggestion_id'],
+            expected_suggestion_dict['target_id'],
+            expected_suggestion_dict['target_version_at_submission'],
+            expected_suggestion_dict['status'],
+            self.author_id,
+            self.reviewer_id,
+            expected_suggestion_dict['change_cmd'],
+            expected_suggestion_dict['score_category'],
+            expected_suggestion_dict['language_code'],
+            False,
+            self.fake_date,
+            self.fake_date,
+            target_type=feconf.ENTITY_TYPE_TOPIC,
+        )
+
+        with self.assertRaisesRegex(
+            utils.ValidationError,
+            'Translation exceeds the allowed character limit. The translation '
+            'for the above content must be %s characters or fewer.'
+            % android_validation_constants.MAX_CHARS_IN_TOPIC_DESCRIPTION,
         ):
             suggestion.validate()
 
@@ -2610,8 +2676,7 @@ class SuggestionAddQuestionTest(test_utils.GenericTestBase):
 
         with self.assertRaisesRegex(
             utils.ValidationError,
-            'Expected change_cmd to be an '
-            'instance of QuestionSuggestionChange',
+            'Expected change_cmd to be an instance of QuestionSuggestionChange',
         ):
             suggestion.validate()
 
@@ -4384,7 +4449,8 @@ class CommunityContributionStatsUnitTests(test_utils.GenericTestBase):
         )
         (
             community_contribution_stats.set_translation_reviewer_count_for_language_code(
-                self.sample_language_code, self.non_integer_count  # type: ignore[arg-type]
+                self.sample_language_code,
+                self.non_integer_count,  # type: ignore[arg-type]
             )
         )
 
@@ -4407,7 +4473,8 @@ class CommunityContributionStatsUnitTests(test_utils.GenericTestBase):
         )
         (
             community_contribution_stats.set_translation_suggestion_count_for_language_code(
-                self.sample_language_code, self.non_integer_count  # type: ignore[arg-type]
+                self.sample_language_code,
+                self.non_integer_count,  # type: ignore[arg-type]
             )
         )
 
@@ -4946,22 +5013,24 @@ class TranslationSubmitterTotalContributionStatsUnitTests(
             ),
         }
 
-        actual_stats = suggestion_registry.TranslationSubmitterTotalContributionStats(  # pylint: disable=line-too-long
-            self.SUGGESTION_LANGUAGE_CODE,
-            user_settings.user_id,
-            [topic_id_1, topic_id_2],
-            self.RECENT_REVIEW_OUTCOMES,
-            self.RECENT_PERFORMANCE,
-            self.OVERALL_ACCURACY,
-            self.SUBMITTED_TRANSLATIONS_COUNT,
-            self.SUBMITTED_TRANSLATION_WORD_COUNT,
-            self.ACCEPTED_TRANSLATIONS_COUNT,
-            self.ACCEPTED_TRANSLATIONS_WITHOUT_REVIEWER_EDITS_COUNT,
-            self.ACCEPTED_TRANSLATION_WORD_COUNT,
-            self.REJECTED_TRANSLATIONS_COUNT,
-            self.REJECTED_TRANSLATION_WORD_COUNT,
-            self.FIRST_CONTRIBUTION_DATE,
-            self.LAST_CONTRIBUTION_DATE,
+        actual_stats = (
+            suggestion_registry.TranslationSubmitterTotalContributionStats(  # pylint: disable=line-too-long
+                self.SUGGESTION_LANGUAGE_CODE,
+                user_settings.user_id,
+                [topic_id_1, topic_id_2],
+                self.RECENT_REVIEW_OUTCOMES,
+                self.RECENT_PERFORMANCE,
+                self.OVERALL_ACCURACY,
+                self.SUBMITTED_TRANSLATIONS_COUNT,
+                self.SUBMITTED_TRANSLATION_WORD_COUNT,
+                self.ACCEPTED_TRANSLATIONS_COUNT,
+                self.ACCEPTED_TRANSLATIONS_WITHOUT_REVIEWER_EDITS_COUNT,
+                self.ACCEPTED_TRANSLATION_WORD_COUNT,
+                self.REJECTED_TRANSLATIONS_COUNT,
+                self.REJECTED_TRANSLATION_WORD_COUNT,
+                self.FIRST_CONTRIBUTION_DATE,
+                self.LAST_CONTRIBUTION_DATE,
+            )
         )
 
         self.assertDictEqual(
@@ -5049,17 +5118,19 @@ class TranslationReviewerTotalContributionStatsUnitTests(
             ),
         }
 
-        actual_stats = suggestion_registry.TranslationReviewerTotalContributionStats(  # pylint: disable=line-too-long
-            self.SUGGESTION_LANGUAGE_CODE,
-            user_settings.user_id,
-            [topic_id_1, topic_id_2],
-            self.REVIEWED_TRANSLATIONS_COUNT,
-            self.ACCEPTED_TRANSLATIONS_COUNT,
-            self.ACCEPTED_TRANSLATIONS_WITH_REVIEWER_EDITS_COUNT,
-            self.ACCEPTED_TRANSLATION_WORD_COUNT,
-            self.REJECTED_TRANSLATIONS_COUNT,
-            self.FIRST_CONTRIBUTION_DATE,
-            self.LAST_CONTRIBUTION_DATE,
+        actual_stats = (
+            suggestion_registry.TranslationReviewerTotalContributionStats(  # pylint: disable=line-too-long
+                self.SUGGESTION_LANGUAGE_CODE,
+                user_settings.user_id,
+                [topic_id_1, topic_id_2],
+                self.REVIEWED_TRANSLATIONS_COUNT,
+                self.ACCEPTED_TRANSLATIONS_COUNT,
+                self.ACCEPTED_TRANSLATIONS_WITH_REVIEWER_EDITS_COUNT,
+                self.ACCEPTED_TRANSLATION_WORD_COUNT,
+                self.REJECTED_TRANSLATIONS_COUNT,
+                self.FIRST_CONTRIBUTION_DATE,
+                self.LAST_CONTRIBUTION_DATE,
+            )
         )
 
         self.assertDictEqual(
@@ -5149,18 +5220,20 @@ class QuestionSubmitterTotalContributionStatsUnitTests(
             ),
         }
 
-        actual_stats = suggestion_registry.QuestionSubmitterTotalContributionStats(  # pylint: disable=line-too-long
-            user_settings.user_id,
-            [topic_id_1, topic_id_2],
-            self.RECENT_REVIEW_OUTCOMES,
-            self.RECENT_PERFORMANCE,
-            self.OVERALL_ACCURACY,
-            self.SUBMITTED_QUESTIONS_COUNT,
-            self.ACCEPTED_QUESTIONS_COUNT,
-            self.ACCEPTED_QUESTIONS_WITHOUT_REVIEWER_EDITS_COUNT,
-            self.REJECTED_QUESTIONS_COUNT,
-            self.FIRST_CONTRIBUTION_DATE,
-            self.LAST_CONTRIBUTION_DATE,
+        actual_stats = (
+            suggestion_registry.QuestionSubmitterTotalContributionStats(  # pylint: disable=line-too-long
+                user_settings.user_id,
+                [topic_id_1, topic_id_2],
+                self.RECENT_REVIEW_OUTCOMES,
+                self.RECENT_PERFORMANCE,
+                self.OVERALL_ACCURACY,
+                self.SUBMITTED_QUESTIONS_COUNT,
+                self.ACCEPTED_QUESTIONS_COUNT,
+                self.ACCEPTED_QUESTIONS_WITHOUT_REVIEWER_EDITS_COUNT,
+                self.REJECTED_QUESTIONS_COUNT,
+                self.FIRST_CONTRIBUTION_DATE,
+                self.LAST_CONTRIBUTION_DATE,
+            )
         )
 
         self.assertDictEqual(
@@ -5242,15 +5315,17 @@ class QuestionReviewerTotalContributionStatsUnitTests(
             ),
         }
 
-        actual_stats = suggestion_registry.QuestionReviewerTotalContributionStats(  # pylint: disable=line-too-long
-            user_settings.user_id,
-            [topic_id_1, topic_id_2],
-            self.REVIEWED_QUESTIONS_COUNT,
-            self.ACCEPTED_QUESTIONS_COUNT,
-            self.ACCEPTED_QUESTIONS_WITH_REVIEWER_EDITS_COUNT,
-            self.REJECTED_QUESTIONS_COUNT,
-            self.FIRST_CONTRIBUTION_DATE,
-            self.LAST_CONTRIBUTION_DATE,
+        actual_stats = (
+            suggestion_registry.QuestionReviewerTotalContributionStats(  # pylint: disable=line-too-long
+                user_settings.user_id,
+                [topic_id_1, topic_id_2],
+                self.REVIEWED_QUESTIONS_COUNT,
+                self.ACCEPTED_QUESTIONS_COUNT,
+                self.ACCEPTED_QUESTIONS_WITH_REVIEWER_EDITS_COUNT,
+                self.REJECTED_QUESTIONS_COUNT,
+                self.FIRST_CONTRIBUTION_DATE,
+                self.LAST_CONTRIBUTION_DATE,
+            )
         )
 
         self.assertDictEqual(

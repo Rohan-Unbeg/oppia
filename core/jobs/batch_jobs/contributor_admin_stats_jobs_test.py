@@ -104,7 +104,9 @@ class ContributorDashboardTest(job_test_utils.JobTestBase):
     # Language code that would normally be derived from the question_dict in
     # the change_cmd.
     question_language_code = 'en'
-    mocked_current_time = datetime.datetime(2020, 6, 15, 5)
+    mocked_current_time = datetime.datetime(
+        2020, 6, 15, 5, tzinfo=datetime.timezone.utc
+    )
 
     def setUp(self) -> None:
         super().setUp()
@@ -1169,44 +1171,44 @@ class ContributorDashboardTest(job_test_utils.JobTestBase):
         )
 
         self.exp_opportunity_model_1 = self.create_model(
-            opportunity_models.ExplorationOpportunitySummaryModel,
-            id=self.target_id,
-            topic_id='topic1',
-            chapter_title='irelevant',
+            opportunity_models.TranslationOpportunityModel,
+            id=f'{feconf.ENTITY_TYPE_EXPLORATION}.{self.target_id}',
+            entity_type=feconf.ENTITY_TYPE_EXPLORATION,
+            entity_id=self.target_id,
+            topic_ids=['topic1'],
             content_count=1,
-            story_id='story1',
-            story_title='story title',
-            topic_name='name1',
+            incomplete_translation_language_codes=[],
+            translation_counts={},
         )
         self.exp_opportunity_model_2 = self.create_model(
-            opportunity_models.ExplorationOpportunitySummaryModel,
-            id=self.target_id_2,
-            topic_id='topic2',
-            chapter_title='irelevant',
+            opportunity_models.TranslationOpportunityModel,
+            id=f'{feconf.ENTITY_TYPE_EXPLORATION}.{self.target_id_2}',
+            entity_type=feconf.ENTITY_TYPE_EXPLORATION,
+            entity_id=self.target_id_2,
+            topic_ids=['topic2'],
             content_count=1,
-            story_id='story2',
-            story_title='story title',
-            topic_name='name2',
+            incomplete_translation_language_codes=[],
+            translation_counts={},
         )
         self.exp_opportunity_model_3 = self.create_model(
-            opportunity_models.ExplorationOpportunitySummaryModel,
-            id=self.target_id_3,
-            topic_id='topic3',
-            chapter_title='irelevant',
+            opportunity_models.TranslationOpportunityModel,
+            id=f'{feconf.ENTITY_TYPE_EXPLORATION}.{self.target_id_3}',
+            entity_type=feconf.ENTITY_TYPE_EXPLORATION,
+            entity_id=self.target_id_3,
+            topic_ids=['topic3'],
             content_count=1,
-            story_id='story3',
-            story_title='story title',
-            topic_name='name3',
+            incomplete_translation_language_codes=[],
+            translation_counts={},
         )
         self.exp_opportunity_model_4 = self.create_model(
-            opportunity_models.ExplorationOpportunitySummaryModel,
-            id=self.target_id,
-            topic_id='topic4',
-            chapter_title='irelevant',
+            opportunity_models.TranslationOpportunityModel,
+            id=f'{feconf.ENTITY_TYPE_EXPLORATION}.{self.target_id}',
+            entity_type=feconf.ENTITY_TYPE_EXPLORATION,
+            entity_id=self.target_id,
+            topic_ids=['topic4'],
             content_count=1,
-            story_id='story4',
-            story_title='story title',
-            topic_name='name4',
+            incomplete_translation_language_codes=[],
+            translation_counts={},
         )
         self.skill_opportunity_model_1 = self.create_model(
             opportunity_models.SkillOpportunityModel,
@@ -1223,7 +1225,6 @@ class ContributorDashboardTest(job_test_utils.JobTestBase):
 
 
 class GenerateContributorAdminStatsJobTests(ContributorDashboardTest):
-
     JOB_CLASS: Type[
         contributor_admin_stats_jobs.GenerateContributorAdminStatsJob
     ] = contributor_admin_stats_jobs.GenerateContributorAdminStatsJob
@@ -1332,9 +1333,7 @@ class GenerateContributorAdminStatsJobTests(ContributorDashboardTest):
         )
 
         # Check for TranslationSubmitterTotalContributionStatsModel.
-        translation_submitter_all_models = (
-            suggestion_models.TranslationSubmitterTotalContributionStatsModel.get_all()
-        )
+        translation_submitter_all_models = suggestion_models.TranslationSubmitterTotalContributionStatsModel.get_all()
         self.assertEqual(3, translation_submitter_all_models.count())
 
         translation_submitter_total_stats = suggestion_models.TranslationSubmitterTotalContributionStatsModel.get(
@@ -1391,9 +1390,7 @@ class GenerateContributorAdminStatsJobTests(ContributorDashboardTest):
         )
 
         # Check for TranslationReviewerTotalContributionStatsModel.
-        translation_reviewer_all_models = (
-            suggestion_models.TranslationReviewerTotalContributionStatsModel.get_all()
-        )
+        translation_reviewer_all_models = suggestion_models.TranslationReviewerTotalContributionStatsModel.get_all()
         self.assertEqual(3, translation_reviewer_all_models.count())
 
         translation_reviewer_total_stats = suggestion_models.TranslationReviewerTotalContributionStatsModel.get(
@@ -1432,9 +1429,7 @@ class GenerateContributorAdminStatsJobTests(ContributorDashboardTest):
         )
 
         # Check for QuestionSubmitterTotalContributionStatsModel.
-        question_submitter_all_models = (
-            suggestion_models.QuestionSubmitterTotalContributionStatsModel.get_all()
-        )
+        question_submitter_all_models = suggestion_models.QuestionSubmitterTotalContributionStatsModel.get_all()
         self.assertEqual(3, question_submitter_all_models.count())
 
         question_submitter_total_stats = (
@@ -1477,9 +1472,7 @@ class GenerateContributorAdminStatsJobTests(ContributorDashboardTest):
         )
 
         # Check for QuestionReviewerTotalContributionStatsModel.
-        question_reviewer_all_models = (
-            suggestion_models.QuestionReviewerTotalContributionStatsModel.get_all()
-        )
+        question_reviewer_all_models = suggestion_models.QuestionReviewerTotalContributionStatsModel.get_all()
         self.assertEqual(3, question_reviewer_all_models.count())
 
         question_reviewer_total_stats = (
@@ -1713,7 +1706,6 @@ class GenerateContributorAdminStatsJobTests(ContributorDashboardTest):
 
 
 class AuditGenerateContributorAdminStatsJobTests(ContributorDashboardTest):
-
     JOB_CLASS: Type[
         contributor_admin_stats_jobs.AuditGenerateContributorAdminStatsJob
     ] = contributor_admin_stats_jobs.AuditGenerateContributorAdminStatsJob
@@ -1900,12 +1892,9 @@ class AuditGenerateContributorAdminStatsJobTests(ContributorDashboardTest):
 class AuditAndLogIncorretDataInContributorAdminStatsJobTests(
     ContributorDashboardTest
 ):
-
     JOB_CLASS: Type[
         contributor_admin_stats_jobs.AuditAndLogIncorretDataInContributorAdminStatsJob
-    ] = (
-        contributor_admin_stats_jobs.AuditAndLogIncorretDataInContributorAdminStatsJob
-    )
+    ] = contributor_admin_stats_jobs.AuditAndLogIncorretDataInContributorAdminStatsJob
 
     def test_empty_storage(self) -> None:
         self.assert_job_output_is(
@@ -2088,14 +2077,14 @@ class ValidateTotalContributionStatsJobTests(ContributorDashboardTest):
         models_to_put.append(contrib)
 
         exp_opportunity_model_x = self.create_model(
-            opportunity_models.ExplorationOpportunitySummaryModel,
-            id='expX',
-            topic_id='topicx',
-            chapter_title='irelevant',
+            opportunity_models.TranslationOpportunityModel,
+            id=f'{feconf.ENTITY_TYPE_EXPLORATION}.expX',
+            entity_type=feconf.ENTITY_TYPE_EXPLORATION,
+            entity_id='expX',
+            topic_ids=['topicx'],
             content_count=1,
-            story_id='storyx',
-            story_title='story title',
-            topic_name='namex',
+            incomplete_translation_language_codes=[],
+            translation_counts={},
         )
         exp_opportunity_model_x.update_timestamps()
         models_to_put.append(exp_opportunity_model_x)
@@ -2255,14 +2244,14 @@ class ValidateTotalContributionStatsJobTests(ContributorDashboardTest):
         models_to_put.append(topic)
 
         exp_opportunity_model_x = self.create_model(
-            opportunity_models.ExplorationOpportunitySummaryModel,
-            id='expX',
-            topic_id='topicx',
-            chapter_title='irelevant',
+            opportunity_models.TranslationOpportunityModel,
+            id=f'{feconf.ENTITY_TYPE_EXPLORATION}.expX',
+            entity_type=feconf.ENTITY_TYPE_EXPLORATION,
+            entity_id='expX',
+            topic_ids=['topicx'],
             content_count=1,
-            story_id='storyx',
-            story_title='story title',
-            topic_name='namex',
+            incomplete_translation_language_codes=[],
+            translation_counts={},
         )
         exp_opportunity_model_x.update_timestamps()
         models_to_put.append(exp_opportunity_model_x)
@@ -2349,27 +2338,27 @@ class ValidateTotalContributionStatsJobTests(ContributorDashboardTest):
         models_to_put.append(bad_contrib)
 
         exp_opportunity_model_1 = self.create_model(
-            opportunity_models.ExplorationOpportunitySummaryModel,
-            id='exp1',
-            topic_id='topicx',
-            chapter_title='irelevant',
+            opportunity_models.TranslationOpportunityModel,
+            id=f'{feconf.ENTITY_TYPE_EXPLORATION}.exp1',
+            entity_type=feconf.ENTITY_TYPE_EXPLORATION,
+            entity_id='exp1',
+            topic_ids=['topicx'],
             content_count=1,
-            story_id='storyx',
-            story_title='story title',
-            topic_name='namex',
+            incomplete_translation_language_codes=[],
+            translation_counts={},
         )
         exp_opportunity_model_1.update_timestamps()
         models_to_put.append(exp_opportunity_model_1)
 
         exp_opportunity_model_2 = self.create_model(
-            opportunity_models.ExplorationOpportunitySummaryModel,
-            id='exp2',
-            topic_id='topicx',
-            chapter_title='irelevant',
+            opportunity_models.TranslationOpportunityModel,
+            id=f'{feconf.ENTITY_TYPE_EXPLORATION}.exp2',
+            entity_type=feconf.ENTITY_TYPE_EXPLORATION,
+            entity_id='exp2',
+            topic_ids=['topicx'],
             content_count=1,
-            story_id='storyx',
-            story_title='story title',
-            topic_name='namex',
+            incomplete_translation_language_codes=[],
+            translation_counts={},
         )
         exp_opportunity_model_2.update_timestamps()
         models_to_put.append(exp_opportunity_model_2)
@@ -2441,7 +2430,7 @@ class ValidateTotalContributionStatsJobTests(ContributorDashboardTest):
                 ),
                 job_run_result.JobRunResult(
                     stderr=(
-                        'ERROR: \"\nValidation failed for '
+                        'ERROR: "\nValidation failed for '
                         'TranslationSubmitterTotalContributionStatsModel '
                         'zz.user123:\n'
                         '-> missing topic_ids {\'topic1\'} in total stats\n'
@@ -2464,7 +2453,7 @@ class ValidateTotalContributionStatsJobTests(ContributorDashboardTest):
                         '-> last contribution 2023-04-02 != 2022-05-02\n'
                         '-> recent outcomes [\'accepted\', \'rejected\'] != []\n'
                         '-> recent performance -1 != 0\n'
-                        '-> accuracy 100.0 != 0.0\n\": 1'
+                        '-> accuracy 100.0 != 0.0\n": 1'
                     )
                 ),
             ]
@@ -2572,7 +2561,7 @@ class ValidateTotalContributionStatsJobTests(ContributorDashboardTest):
                 # The detailed stderr log.
                 job_run_result.JobRunResult(
                     stderr=(
-                        'ERROR: \"\nValidation failed for '
+                        'ERROR: "\nValidation failed for '
                         'QuestionSubmitterTotalContributionStatsModel user_q:\n'
                         '-> missing topic_ids {\'topic_q\'} in total stats\n'
                         '-> field submitted_questions_count aggregated 3 != total '
@@ -2588,7 +2577,7 @@ class ValidateTotalContributionStatsJobTests(ContributorDashboardTest):
                         f'{self.CONTRIBUTION_DATES[0]}\n'
                         '-> recent outcomes [\'rejected\'] != []\n'
                         '-> recent performance -2 != 0\n'
-                        '-> accuracy 100.0 != 0.0\n\": 1'
+                        '-> accuracy 100.0 != 0.0\n": 1'
                     )
                 ),
             ]
@@ -2603,14 +2592,14 @@ class ValidateTotalContributionStatsJobTests(ContributorDashboardTest):
         recent_review_outcomes: List[str] = []
 
         exp_opportunity_model_x = self.create_model(
-            opportunity_models.ExplorationOpportunitySummaryModel,
-            id='expX',
-            topic_id='topicx',
-            chapter_title='irelevant',
+            opportunity_models.TranslationOpportunityModel,
+            id=f'{feconf.ENTITY_TYPE_EXPLORATION}.expX',
+            entity_type=feconf.ENTITY_TYPE_EXPLORATION,
+            entity_id='expX',
+            topic_ids=['topicx'],
             content_count=1,
-            story_id='storyx',
-            story_title='story title',
-            topic_name='namex',
+            incomplete_translation_language_codes=[],
+            translation_counts={},
         )
         exp_opportunity_model_x.update_timestamps()
         models_to_put.append(exp_opportunity_model_x)
@@ -3047,14 +3036,14 @@ class ValidateTotalContributionStatsJobTests(ContributorDashboardTest):
 
         # 1) Create an exploration opportunity so the suggestion is considered.
         exp_opportunity = self.create_model(
-            opportunity_models.ExplorationOpportunitySummaryModel,
-            id='exp_missing_total',
-            topic_id='topic_missing',
-            chapter_title='irrelevant',
+            opportunity_models.TranslationOpportunityModel,
+            id=f'{feconf.ENTITY_TYPE_EXPLORATION}.exp_missing_total',
+            entity_type=feconf.ENTITY_TYPE_EXPLORATION,
+            entity_id='exp_missing_total',
+            topic_ids=['topic_missing'],
             content_count=1,
-            story_id='story_missing',
-            story_title='story title',
-            topic_name='topic_missing',
+            incomplete_translation_language_codes=[],
+            translation_counts={},
         )
         exp_opportunity.update_timestamps()
         models_to_put.append(exp_opportunity)
@@ -3106,13 +3095,13 @@ class ValidateTotalContributionStatsJobTests(ContributorDashboardTest):
                 ),
                 job_run_result.JobRunResult(
                     stderr=(
-                        'ERROR: \"Missing '
+                        'ERROR: "Missing '
                         'TranslationSubmitterTotalContributionStatsModel for key '
                         '(\'u1\', \'lang1\'):\n'
                         '-> TranslationContributionStatsModel:\n'
                         '--101\n'
                         '-> Translation GeneralSuggestionModel:\n'
-                        '--102\n\": 1'
+                        '--102\n": 1'
                     )
                 ),
             ]
@@ -3178,13 +3167,13 @@ class ValidateTotalContributionStatsJobTests(ContributorDashboardTest):
                 ),
                 job_run_result.JobRunResult(
                     stderr=(
-                        'ERROR: \"Missing '
+                        'ERROR: "Missing '
                         'QuestionSubmitterTotalContributionStatsModel for '
                         'key uq:\n'
                         '-> QuestionContributionStatsModel:\n'
                         '--202\n'
                         '-> Question GeneralSuggestionModel:\n'
-                        '--203\n\": 1'
+                        '--203\n": 1'
                     )
                 ),
             ]

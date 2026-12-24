@@ -20,13 +20,12 @@ from __future__ import annotations
 
 import base64
 
-from core import feature_flag_list, feconf
+from core import feconf
 from core.constants import constants
 from core.controllers import acl_decorators, base, domain_objects_validator
 from core.domain import (
     change_domain,
     exp_fetchers,
-    feature_flag_services,
     fs_services,
     html_cleaner,
     image_validation_services,
@@ -698,9 +697,7 @@ class SuggestionsProviderHandler(
     """Provides suggestions for a user and given suggestion type."""
 
     GET_HANDLER_ERROR_RETURN_TYPE = feconf.HANDLER_TYPE_JSON
-    URL_PATH_ARGS_SCHEMAS: (
-        SuggestionsProviderHandlerUrlPathArgsSchemaDictType
-    ) = {}
+    URL_PATH_ARGS_SCHEMAS: SuggestionsProviderHandlerUrlPathArgsSchemaDictType = {}
     HANDLER_ARGS_SCHEMAS: SuggestionsProviderHandlerArgsSchemaDictType = {}
 
     def _require_valid_suggestion_and_target_types(
@@ -836,7 +833,7 @@ class ReviewableSuggestionsHandlerNormalizedRequestDict(TypedDict):
     offset: int
     sort_key: str
     entity_id: Optional[str]
-    topic_name: Optional[str]
+    topic_id: Optional[str]
 
 
 class ReviewableSuggestionsHandler(
@@ -885,7 +882,7 @@ class ReviewableSuggestionsHandler(
                 'schema': {'type': 'basestring'},
                 'default_value': None,
             },
-            'topic_name': {
+            'topic_id': {
                 'schema': {'type': 'basestring'},
                 'default_value': None,
             },
@@ -893,21 +890,28 @@ class ReviewableSuggestionsHandler(
     }
 
     def _get_skill_ids_for_topic(
-        self, topic_name: Optional[str]
+        self, topic_id: Optional[str]
     ) -> Optional[List[str]]:
         """Gets all skill ids for the provided topic.
 
-        Returns None to indicate that no filtering is needed.
+        Args:
+            topic_id: str|None. The ID of the topic whose skill IDs should be
+                returned. If None or empty, no topic filtering is needed.
+
+        Returns:
+            list(str)|None. The IDs of all the skills in the topic, or None to
+            indicate that no filtering is needed.
+
+        Raises:
+            InvalidInputException. The supplied topic ID does not correspond
+                to an existing topic.
         """
-        if (
-            topic_name is None
-            or topic_name == constants.TOPIC_SENTINEL_NAME_ALL
-        ):
+        if not topic_id:
             return None
-        topic = topic_fetchers.get_topic_by_name(topic_name)
+        topic = topic_fetchers.get_topic_by_id(topic_id, strict=False)
         if topic is None:
             raise self.InvalidInputException(
-                f'The topic \'{topic_name}\' is not valid'
+                f'The topic ID \'{topic_id}\' is not valid'
             )
         return topic.get_all_skill_ids()
 
@@ -982,8 +986,8 @@ class ReviewableSuggestionsHandler(
                 raise self.InvalidInputException(
                     'Limit must be provided for question suggestions.'
                 )
-            topic_name = self.normalized_request.get('topic_name')
-            skill_ids = self._get_skill_ids_for_topic(topic_name)
+            topic_id = self.normalized_request.get('topic_id')
+            skill_ids = self._get_skill_ids_for_topic(topic_id)
 
             suggestions, next_offset = (
                 suggestion_services.get_reviewable_question_suggestions_by_offset(
@@ -1305,12 +1309,7 @@ def _get_target_id_to_exploration_opportunity_dict(
     suggestions: Sequence[suggestion_registry.BaseSuggestion],
 ) -> Dict[
     str,
-    Optional[
-        Union[
-            opportunity_domain.PartialExplorationOpportunitySummaryDict,
-            opportunity_domain.TranslationOpportunityCardInfoDict,
-        ]
-    ],
+    Optional[opportunity_domain.TranslationOpportunityCardInfoDict,],
 ]:
     """Returns a dict of target_id to exploration opportunity dict, which can be in
     ExplorationOpportunitySummary or TranslationOpportunityCardInfo representation
@@ -1322,48 +1321,31 @@ def _get_target_id_to_exploration_opportunity_dict(
 
     Returns:
         dict. Dict mapping target_id to corresponding exploration opportunity
-        dict, which can be in ExplorationOpportunitySummary or
-        TranslationOpportunityCardInfo representation depending on the feature flag.
+        dict in TranslationOpportunityCardInfo representation.
     """
     target_ids = set(s.target_id for s in suggestions)
     opportunity_id_to_opportunity_dict: Dict[
-        str,
-        Optional[
-            Union[
-                opportunity_domain.PartialExplorationOpportunitySummaryDict,
-                opportunity_domain.TranslationOpportunityCardInfoDict,
-            ]
-        ],
+        str, Optional[opportunity_domain.TranslationOpportunityCardInfoDict]
     ] = {}
 
-    if feature_flag_services.is_feature_flag_enabled(
-        feature_flag_list.FeatureNames.ENABLE_TRANSLATION_OPPORTUNITIES_WITH_NEW_OPP_MODELS.value,
-        None,
-    ):
-        language_code = (
-            suggestions[0].language_code
-            if suggestions
-            else constants.DEFAULT_LANGUAGE_CODE
-        )
-        card_infos = opportunity_services.get_translation_opportunity_cards_by_entity_ids_with_new_models(
+    language_code = (
+        suggestions[0].language_code
+        if suggestions
+        else constants.DEFAULT_LANGUAGE_CODE
+    )
+    card_infos = (
+        opportunity_services.get_translation_opportunity_cards_by_entity_ids(
             feconf.ENTITY_TYPE_EXPLORATION,
             list(target_ids),
             language_code,
         )
-        for card in card_infos:
-            opportunity_id_to_opportunity_dict[card.entity_id] = card.to_dict()
-        for tid in target_ids:
-            if tid not in opportunity_id_to_opportunity_dict:
-                opportunity_id_to_opportunity_dict[tid] = None
-    else:
-        opportunity_id_to_opportunity_dict = {
-            opp_id: (opp.to_dict() if opp is not None else None)
-            for opp_id, opp in (
-                opportunity_services.get_exploration_opportunity_summaries_by_ids(
-                    list(target_ids)
-                ).items()
-            )
-        }
+    )
+    for card in card_infos:
+        opportunity_id_to_opportunity_dict[card.entity_id] = card.to_dict()
+    for tid in target_ids:
+        if tid not in opportunity_id_to_opportunity_dict:
+            opportunity_id_to_opportunity_dict[tid] = None
+
     return opportunity_id_to_opportunity_dict
 
 

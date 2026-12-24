@@ -94,17 +94,14 @@ class GenerateContributorAdminStatsJob(base_jobs.JobBase):
 
         exp_opportunities = (
             self.pipeline
-            | 'Get all non-deleted exp opportunity models'
+            | 'Get all non-deleted translation opportunity models'
             >> ndb_io.GetModels(
-                opportunity_models.ExplorationOpportunitySummaryModel.get_all(
+                opportunity_models.TranslationOpportunityModel.get_all(
                     include_deleted=False
                 )
             )
-            | 'Transform to exp opportunity domain object'
-            >> beam.Map(
-                opportunity_services.get_exploration_opportunity_summary_from_model
-            )
-            | 'Group exp opportunity by ID' >> beam.GroupBy(lambda m: m.id)
+            | 'Group translation opportunity by entity ID'
+            >> beam.GroupBy(lambda m: m.entity_id)
         )
 
         exp_opportunity_to_submitted_suggestions = (
@@ -113,8 +110,7 @@ class GenerateContributorAdminStatsJob(base_jobs.JobBase):
                 'opportunity': exp_opportunities,
             }
             | 'Merge translation suggestion objects' >> beam.CoGroupByKey()
-            | 'Get rid of key of submitted translation objects'
-            >> beam.Values()  # pylint: disable=no-value-for-parameter
+            | 'Get rid of key of submitted translation objects' >> beam.Values()  # pylint: disable=no-value-for-parameter
         )
 
         shortlisted_translation_suggestions = (
@@ -173,8 +169,7 @@ class GenerateContributorAdminStatsJob(base_jobs.JobBase):
                 'opportunity': skill_opportunities,
             }
             | 'Merge submitted question objects' >> beam.CoGroupByKey()
-            | 'Get rid of key of submitted question objects'
-            >> beam.Values()  # pylint: disable=no-value-for-parameter
+            | 'Get rid of key of submitted question objects' >> beam.Values()  # pylint: disable=no-value-for-parameter
         )
 
         shortlisted_question_suggestions = (
@@ -272,10 +267,12 @@ class GenerateContributorAdminStatsJob(base_jobs.JobBase):
             )
             | 'Transform translation contribution stats'
             >> beam.MapTuple(
-                lambda key, value: self.transform_translation_contribution_stats(
-                    key,
-                    value['translation_contribution_stats'],
-                    value['translation_general_suggestions_stats'],
+                lambda key, value: (
+                    self.transform_translation_contribution_stats(
+                        key,
+                        value['translation_contribution_stats'],
+                        value['translation_general_suggestions_stats'],
+                    )
                 )
             )
             | 'Filter total translation contribution stats'
@@ -870,18 +867,20 @@ class GenerateContributorAdminStatsJob(base_jobs.JobBase):
         )
 
         with datastore_services.get_ndb_context():
-            question_review_stats_models = suggestion_models.QuestionReviewerTotalContributionStatsModel(  # pylint: disable=line-too-long
-                id=entity_id,
-                contributor_id=reviewer_user_id,
-                topic_ids_with_question_reviews=topic_ids,
-                reviewed_questions_count=reviewed_questions_count,
-                accepted_questions_count=accepted_questions_count,
-                accepted_questions_with_reviewer_edits_count=(
-                    accepted_questions_with_reviewer_edits_count
-                ),
-                rejected_questions_count=rejected_questions_count,
-                first_contribution_date=first_contribution_date,
-                last_contribution_date=last_contribution_date,
+            question_review_stats_models = (
+                suggestion_models.QuestionReviewerTotalContributionStatsModel(  # pylint: disable=line-too-long
+                    id=entity_id,
+                    contributor_id=reviewer_user_id,
+                    topic_ids_with_question_reviews=topic_ids,
+                    reviewed_questions_count=reviewed_questions_count,
+                    accepted_questions_count=accepted_questions_count,
+                    accepted_questions_with_reviewer_edits_count=(
+                        accepted_questions_with_reviewer_edits_count
+                    ),
+                    rejected_questions_count=rejected_questions_count,
+                    first_contribution_date=first_contribution_date,
+                    last_contribution_date=last_contribution_date,
+                )
             )
             question_review_stats_models.update_timestamps()
             return question_review_stats_models
@@ -1024,11 +1023,8 @@ class AuditAndLogIncorretDataInContributorAdminStatsJob(base_jobs.JobBase):
             | 'Total translation suggestion count' >> beam.CombineGlobally(sum)
             | 'Report translation suggestion count'
             >> beam.Map(
-                lambda result: (
-                    job_run_result.JobRunResult.as_stdout(
-                        'LOGGED TRANSLATION SUGGESTION COUNT SUCCESS: '
-                        f'{result}'
-                    )
+                lambda result: job_run_result.JobRunResult.as_stdout(
+                    f'LOGGED TRANSLATION SUGGESTION COUNT SUCCESS: {result}'
                 )
             )
         )
@@ -1037,8 +1033,8 @@ class AuditAndLogIncorretDataInContributorAdminStatsJob(base_jobs.JobBase):
             translation_suggestion_counts_and_logs
             | 'Unpack translation suggestion logs'
             >> beam.Map(
-                lambda element: (
-                    job_run_result.JobRunResult.as_stdout(element[1])
+                lambda element: job_run_result.JobRunResult.as_stdout(
+                    element[1]
                 )
             )
         )
@@ -1067,10 +1063,8 @@ class AuditAndLogIncorretDataInContributorAdminStatsJob(base_jobs.JobBase):
             | 'Total question suggestion count' >> beam.CombineGlobally(sum)
             | 'Report question suggestion count'
             >> beam.Map(
-                lambda result: (
-                    job_run_result.JobRunResult.as_stdout(
-                        f'LOGGED QUESTION SUGGESTION COUNT SUCCESS: {result}'
-                    )
+                lambda result: job_run_result.JobRunResult.as_stdout(
+                    f'LOGGED QUESTION SUGGESTION COUNT SUCCESS: {result}'
                 )
             )
         )
@@ -1079,8 +1073,8 @@ class AuditAndLogIncorretDataInContributorAdminStatsJob(base_jobs.JobBase):
             question_suggestion_counts_and_logs
             | 'Unpack question suggestion logs'
             >> beam.Map(
-                lambda element: (
-                    job_run_result.JobRunResult.as_stdout(element[1])
+                lambda element: job_run_result.JobRunResult.as_stdout(
+                    element[1]
                 )
             )
         )
@@ -1140,7 +1134,6 @@ class AuditAndLogIncorretDataInContributorAdminStatsJob(base_jobs.JobBase):
 
         with datastore_services.get_ndb_context():
             for s in general_suggestion_models:
-
                 story_id = exp_services.get_story_id_linked_to_exploration(
                     s.target_id
                 )
@@ -1162,11 +1155,12 @@ class AuditAndLogIncorretDataInContributorAdminStatsJob(base_jobs.JobBase):
                         'problem: no_exp_context_model},\n],\n'
                     )
 
-                    # Check if xploration opportunity model exists.
-                    opportunity_model_exists = opportunity_models.ExplorationOpportunitySummaryModel.get_by_id(
-                        s.target_id
-                    ) is not (
-                        None
+                    # Check if translation opportunity model exists.
+                    opportunity_model_exists = (
+                        opportunity_models.TranslationOpportunityModel.get_by_id(
+                            f'{s.target_type}.{s.target_id}'
+                        )
+                        is not None
                     )
                     debug_logs += (
                         'exp_opportunity_model_exists: '
@@ -1195,11 +1189,12 @@ class AuditAndLogIncorretDataInContributorAdminStatsJob(base_jobs.JobBase):
                             'problem: no_story_model},\n],\n'
                         )
 
-                        # Check if xploration opportunity model exists.
-                        opportunity_model_exists = opportunity_models.ExplorationOpportunitySummaryModel.get_by_id(
-                            s.target_id
-                        ) is not (
-                            None
+                        # Check if translation opportunity model exists.
+                        opportunity_model_exists = (
+                            opportunity_models.TranslationOpportunityModel.get_by_id(
+                                f'{s.target_type}.{s.target_id}'
+                            )
+                            is not None
                         )
                         debug_logs += (
                             'exp_opportunity_model_exists: '
@@ -1228,11 +1223,12 @@ class AuditAndLogIncorretDataInContributorAdminStatsJob(base_jobs.JobBase):
                                 'problem: no_stats_model},\n],\n'
                             )
 
-                            # Check if xploration opportunity model exists.
-                            opportunity_model_exists = opportunity_models.ExplorationOpportunitySummaryModel.get_by_id(
-                                s.target_id
-                            ) is not (
-                                None
+                            # Check if translation opportunity model exists.
+                            opportunity_model_exists = (
+                                opportunity_models.TranslationOpportunityModel.get_by_id(
+                                    f'{s.target_type}.{s.target_id}'
+                                )
+                                is not None
                             )
                             debug_logs += (
                                 'exp_opportunity_model_exists: '
@@ -1361,9 +1357,13 @@ class ValidateTotalContributionStatsJob(base_jobs.JobBase):
             )
         )
 
-        translation_totals = self.pipeline | 'Get Translation Totals' >> ndb_io.GetModels(
-            suggestion_models.TranslationSubmitterTotalContributionStatsModel.get_all(
-                include_deleted=False
+        translation_totals = (
+            self.pipeline
+            | 'Get Translation Totals'
+            >> ndb_io.GetModels(
+                suggestion_models.TranslationSubmitterTotalContributionStatsModel.get_all(
+                    include_deleted=False
+                )
             )
         )
 
@@ -1392,17 +1392,14 @@ class ValidateTotalContributionStatsJob(base_jobs.JobBase):
 
         exp_opportunities = (
             self.pipeline
-            | 'Get all non-deleted exp opportunity models'
+            | 'Get all non-deleted translation opportunity models'
             >> ndb_io.GetModels(
-                opportunity_models.ExplorationOpportunitySummaryModel.get_all(
+                opportunity_models.TranslationOpportunityModel.get_all(
                     include_deleted=False
                 )
             )
-            | 'Transform to exp opportunity domain object'
-            >> beam.Map(
-                opportunity_services.get_exploration_opportunity_summary_from_model
-            )
-            | 'Group exp opportunity by ID' >> beam.GroupBy(lambda m: m.id)
+            | 'Group translation opportunity by entity ID'
+            >> beam.GroupBy(lambda m: m.entity_id)
         )
 
         exp_opportunity_to_translation_suggestions = (
@@ -1411,8 +1408,7 @@ class ValidateTotalContributionStatsJob(base_jobs.JobBase):
                 'opportunity': exp_opportunities,
             }
             | 'Merge translation suggestion objects' >> beam.CoGroupByKey()
-            | 'Get rid of key of submitted translation objects'
-            >> beam.Values()  # pylint: disable=no-value-for-parameter
+            | 'Get rid of key of submitted translation objects' >> beam.Values()  # pylint: disable=no-value-for-parameter
         )
 
         translation_suggestions = (
@@ -1430,9 +1426,13 @@ class ValidateTotalContributionStatsJob(base_jobs.JobBase):
             >> beam.FlatMap(lambda grouped_data: list(grouped_data[0]))
         )
 
-        question_totals = self.pipeline | 'Get Question Totals' >> ndb_io.GetModels(
-            suggestion_models.QuestionSubmitterTotalContributionStatsModel.get_all(
-                include_deleted=False
+        question_totals = (
+            self.pipeline
+            | 'Get Question Totals'
+            >> ndb_io.GetModels(
+                suggestion_models.QuestionSubmitterTotalContributionStatsModel.get_all(
+                    include_deleted=False
+                )
             )
         )
 
@@ -1479,8 +1479,7 @@ class ValidateTotalContributionStatsJob(base_jobs.JobBase):
                 'opportunity': skill_opportunities,
             }
             | 'Merge submitted question objects' >> beam.CoGroupByKey()
-            | 'Get rid of key of submitted question objects'
-            >> beam.Values()  # pylint: disable=no-value-for-parameter
+            | 'Get rid of key of submitted question objects' >> beam.Values()  # pylint: disable=no-value-for-parameter
         )
 
         question_suggestions = (

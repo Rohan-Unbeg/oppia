@@ -26,8 +26,6 @@ export enum FeatureNames {
   DummyFeatureFlagForE2ETests = 'dummy_feature_flag_for_e2e_tests',
   SerialChapterLaunchCurriculumAdminView = 'serial_chapter_launch_curriculum_admin_view',
   SerialChapterLaunchLearnerView = 'serial_chapter_launch_learner_view',
-  ShowTranslationSize = 'show_translation_size',
-  ShowRedesignedLearnerDashboard = 'show_redesigned_learner_dashboard',
   IsImprovementsTabEnabled = 'is_improvements_tab_enabled',
   LearnerGroupsAreEnabled = 'learner_groups_are_enabled',
   CdAdminDashboardNewUi = 'cd_admin_dashboard_new_ui',
@@ -40,7 +38,6 @@ export enum FeatureNames {
   HighlightSentencesDuringAutomaticVoiceoverPlayback = 'highlight_sentences_during_automatic_voiceover_playback',
   ShowVoiceoverTabForNonCuratedExplorations = 'show_voiceover_tab_for_non_curated_explorations',
   ShowRestructuredStudyGuides = 'show_restructured_study_guides',
-  EnableTranslationOppsWithNewOppModels = 'enable_translation_opps_with_new_opp_models',
   ShowRegeneratedVoiceoversToLearners = 'show_regenerated_voiceovers_to_learners',
   EnableBackgroundVoiceoverSynthesis = 'enable_background_voiceover_synthesis',
   EnableCampaignBanner = 'enable_financial_literacy_campaign_banner',
@@ -52,6 +49,7 @@ export enum FeatureNames {
   TechnicalFeedbackDashboardEnabled = 'technical_feedback_dashboard_enabled',
   StoryEditorArcs = 'story_editor_arcs',
   EnableDropdownPagination = 'enable_dropdown_pagination',
+  EnableTopicMetadataTranslationOpportunities = 'enable_topic_metadata_translation_opportunities',
 }
 
 export interface FeatureStatusSummaryBackendDict {
